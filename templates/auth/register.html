@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Register Shop{% endblock %}
+
+{% block auth_content %}
+<div class="sb-auth-shell">
+  <div class="container">
+    <div class="row justify-content-center">
+      <div class="col-lg-8 col-xl-7">
+        <div class="sb-card p-4 p-md-5">
+          <div class="d-flex align-items-center gap-3 mb-4">
+            <div class="sb-brand-icon"><i class="bi bi-shop-window"></i></div>
+            <div>
+              <h1 class="h4 fw-bold mb-0">Create Your SmartBill Shop Account</h1>
+              <p class="text-muted small mb-0">Isolated multi-tenant workspace ready for GST billing & PDFs</p>
+            </div>
+          </div>
+
+          {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+              {% for category, msg in messages %}
+              <div class="alert alert-{{ category if category != 'message' else 'info' }} alert-dismissible fade show py-2 small" role="alert">
+                {{ msg }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+              </div>
+              {% endfor %}
+            {% endif %}
+          {% endwith %}
+
+          <form method="POST" action="{{ url_for('auth.register') }}" data-loading="true">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Shop / Business Name *</label>
+                <input type="text" name="shop_name" class="form-control" value="{{ form.get('shop_name', '') }}" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Owner Full Name *</label>
+                <input type="text" name="owner_name" class="form-control" value="{{ form.get('owner_name', '') }}" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Business Type</label>
+                <select name="business_type" class="form-select">
+                  {% for bt in ['Retail Store', 'Electronics & Appliances', 'Supermarket / Grocery', 'Pharmacy', 'Wholesale & Distribution', 'Hardware & Tools', 'Apparel & Boutique', 'Services'] %}
+                  <option value="{{ bt }}" {% if form.get('business_type') == bt %}selected{% endif %}>{{ bt }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Mobile Number *</label>
+                <input type="text" name="phone" class="form-control" value="{{ form.get('phone', '') }}" placeholder="9876543210" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Email Address (Login ID) *</label>
+                <input type="email" name="email" class="form-control" value="{{ form.get('email', '') }}" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">State (for GSTIN & IGST/CGST) *</label>
+                <select name="state_code" class="form-select" required>
+                  {% for code, name in states %}
+                  <option value="{{ code }}" {% if form.get('state_code', '27') == code %}selected{% endif %}>{{ code }} - {{ name }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">GSTIN (Optional)</label>
+                <input type="text" name="gstin" class="form-control text-uppercase" value="{{ form.get('gstin', '') }}" placeholder="27AABCU9603R1ZM" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Invoice Prefix</label>
+                <input type="text" name="invoice_prefix" class="form-control text-uppercase" value="{{ form.get('invoice_prefix', 'INV') }}" maxlength="12" />
+              </div>
+              <div class="col-12">
+                <label class="form-label small fw-medium">Business Address</label>
+                <textarea name="address" class="form-control" rows="2" placeholder="Shop number, street, city, PIN">{{ form.get('address', '') }}</textarea>
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Password *</label>
+                <input type="password" name="password" class="form-control" minlength="6" required />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-medium">Confirm Password *</label>
+                <input type="password" name="confirm_password" class="form-control" minlength="6" required />
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100 py-2 mt-4 fw-semibold">
+              <i class="bi bi-check2-circle me-1"></i> Create Shop & Launch Dashboard
+            </button>
+          </form>
+
+          <div class="text-center small mt-4">
+            Already have an account? <a href="{{ url_for('auth.login') }}" class="fw-semibold text-decoration-none">Sign In</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

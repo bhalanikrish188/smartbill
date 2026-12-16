@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Print Preview - {{ invoice.invoice_number }}</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
+  <style>
+    body { background: #e2e8f0; padding: 1.5rem 0; font-family: Inter, Arial, sans-serif; color: #0f172a; }
+    .invoice-sheet { max-width: 860px; margin: auto; background: #fff; padding: 2.2rem; border-radius: 10px; box-shadow: 0 8px 30px rgba(15,23,42,0.12); }
+    .tpl-modern .inv-header { background: linear-gradient(135deg, #4f46e5, #0d9488); color: #fff; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.25rem; }
+    .tpl-simple .inv-header { border-bottom: 2px solid #1e293b; padding-bottom: 1rem; margin-bottom: 1.25rem; }
+    .tpl-gst .inv-header { border-bottom: 3px solid #2563eb; padding-bottom: 1rem; margin-bottom: 1.25rem; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .no-print { display: none !important; }
+      .invoice-sheet { box-shadow: none; padding: 0; max-width: 100%; }
+    }
+  </style>
+</head>
+<body class="{% if template_name == 'modern_retail' %}tpl-modern{% elif template_name == 'simple' %}tpl-simple{% else %}tpl-gst{% endif %}">
+  <div class="container mb-3 no-print" style="max-width: 860px;">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center bg-white p-3 rounded-3 shadow-sm">
+      <div class="d-flex gap-2 align-items-center">
+        <a href="{{ url_for('invoices.detail', invoice_id=invoice.id) }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-arrow-left"></i> Back
+        </a>
+        <span class="fw-semibold small">Template: {{ template_name.replace('_', ' ').title() }}</span>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('invoices.download_pdf', invoice_id=invoice.id, template=template_name) }}" class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-download me-1"></i> Download PDF
+        </a>
+        <button onclick="window.print()" class="btn btn-sm btn-primary">
+          <i class="bi bi-printer me-1"></i> Print Invoice
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="invoice-sheet">
+    <div class="inv-header d-flex justify-content-between align-items-start">
+      <div>
+        {% if invoice.shop.logo_path %}
+        <img src="{{ url_for('settings.serve_upload', rel_path=invoice.shop.logo_path) }}" alt="Logo" style="max-height: 56px;" class="mb-2 d-block" />
+        {% endif %}
+        <h1 class="h4 fw-bold mb-1">{{ invoice.shop.name }}</h1>
+        <div class="small" style="white-space: pre-line;">{{ invoice.shop.address }}</div>
+        <div class="small">Phone: {{ invoice.shop.phone }} | Email: {{ invoice.shop.email }}</div>
+        {% if invoice.shop.gstin %}<div class="small">GSTIN: <strong>{{ invoice.shop.gstin }}</strong> | State: {{ invoice.shop.state }} ({{ invoice.shop.state_code }})</div>{% endif %}
+      </div>
+      <div class="text-end">
+        <div class="h4 fw-bold mb-1">{{ 'RETAIL TAX INVOICE' if template_name == 'modern_retail' else ('INVOICE' if template_name == 'simple' else 'TAX INVOICE') }}</div>
+        <div class="small"><strong>No:</strong> {{ invoice.invoice_number }}</div>
+        <div class="small"><strong>Date:</strong> {{ invoice.invoice_date.strftime('%d-%b-%Y') }}</div>
+        <div class="small"><strong>Status:</strong> {{ invoice.display_status.replace('_', ' ').title() }}</div>
+        {% if invoice.credit_note_number %}<div class="small fw-bold">Credit Note: {{ invoice.credit_note_number }}</div>{% endif %}
+      </div>
+    </div>
+
+    <div class="row g-3 p-3 rounded-3 bg-light border mb-3 small">
+      <div class="col-7">
+        <div class="fw-bold text-uppercase text-muted mb-1">Bill To</div>
+        <div class="fw-bold fs-6">{{ invoice.customer.name }}</div>
+        <div>{{ invoice.customer.billing_address or 'N/A' }}</div>
+        <div>Phone: {{ invoice.customer.phone }}{% if invoice.customer.email %} | {{ invoice.customer.email }}{% endif %}</div>
+        {% if invoice.customer.gstin %}<div>GSTIN: <strong>{{ invoice.customer.gstin }}</strong></div>{% endif %}
+      </div>
+      <div class="col-5 text-end">
+        <div class="fw-bold text-uppercase text-muted mb-1">Payment Info</div>
+        <div>Grand Total: <strong>{{ invoice.grand_total | inr }}</strong></div>
+        <div>Paid: {{ invoice.paid_amount | inr }}</div>
+        <div>Balance Due: <strong>{{ invoice.balance_due | inr }}</strong></div>
+      </div>
+    </div>
+
+    <table class="table table-bordered table-sm align-middle small mb-3">
+      <thead class="table-dark">
+        <tr>
+          <th>#</th>
+          <th>Product</th>
+          <th class="text-end">Qty</th>
+          <th class="text-end">Rate</th>
+          <th class="text-end">Disc</th>
+          {% if template_name != 'simple' %}<th class="text-end">Taxable</th>{% endif %}
+          <th class="text-end">GST</th>
+          <th class="text-end">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in invoice.items %}
+        {% set tax_amt = item.cgst_amount + item.sgst_amount + item.igst_amount %}
+        <tr>
+          <td>{{ loop.index }}</td>
+          <td>{{ item.product_name_snapshot }} {% if item.sku_snapshot %}<span class="text-muted">({{ item.sku_snapshot }})</span>{% endif %}</td>
+          <td class="text-end">{{ item.quantity | qtyfmt }} {{ item.unit_snapshot }}</td>
+          <td class="text-end">{{ item.unit_price | inr }}</td>
+          <td class="text-end">{{ item.discount_amount | inr }}</td>
+          {% if template_name != 'simple' %}<td class="text-end">{{ item.taxable_value | inr }}</td>{% endif %}
+          <td class="text-end">{{ tax_amt | inr }} ({{ item.gst_rate | qtyfmt }}%)</td>
+          <td class="text-end fw-semibold">{{ item.line_total | inr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="row g-3 small mb-4">
+      <div class="col-7">
+        {% set s = invoice.shop.settings %}
+        {% if s and (s.bank_name or s.upi_id) %}
+        <div class="fw-bold mb-1">Bank & UPI Details</div>
+        {% if s.bank_name %}<div>{{ s.bank_name }} | A/C: {{ s.account_number }} | IFSC: {{ s.ifsc_code }}</div>{% endif %}
+        {% if s.upi_id %}<div>UPI ID: <strong>{{ s.upi_id }}</strong></div>{% endif %}
+        {% endif %}
+        {% if s and s.terms_conditions %}
+        <div class="fw-bold mt-2 mb-1">Terms & Conditions</div>
+        <div class="text-muted" style="white-space: pre-line;">{{ s.terms_conditions }}</div>
+        {% endif %}
+      </div>
+      <div class="col-5">
+        <table class="table table-sm table-bordered mb-0">
+          <tr><td>Subtotal</td><td class="text-end">{{ invoice.subtotal | inr }}</td></tr>
+          <tr><td>Discounts</td><td class="text-end">- {{ (invoice.item_discount_total + invoice.bill_discount_amount) | inr }}</td></tr>
+          <tr><td>Taxable Value</td><td class="text-end">{{ invoice.taxable_amount | inr }}</td></tr>
+          {% if invoice.supply_type == 'inter_state' %}
+          <tr><td>IGST</td><td class="text-end">{{ invoice.igst_amount | inr }}</td></tr>
+          {% else %}
+          <tr><td>CGST</td><td class="text-end">{{ invoice.cgst_amount | inr }}</td></tr>
+          <tr><td>SGST</td><td class="text-end">{{ invoice.sgst_amount | inr }}</td></tr>
+          {% endif %}
+          <tr class="table-primary fw-bold"><td>Grand Total</td><td class="text-end">{{ invoice.grand_total | inr }}</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-end border-top pt-3 small">
+      <div class="text-muted">{{ invoice.shop.settings.invoice_footer if invoice.shop.settings else 'Thank you for your business!' }}</div>
+      <div class="text-end">
+        <div>For <strong>{{ invoice.shop.name }}</strong></div>
+        {% if invoice.shop.signature_path %}
+        <img src="{{ url_for('settings.serve_upload', rel_path=invoice.shop.signature_path) }}" alt="Signature" style="max-height: 44px;" class="my-1" />
+        {% else %}
+        <div style="height: 36px;"></div>
+        {% endif %}
+        <div class="text-muted">Authorized Signatory</div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

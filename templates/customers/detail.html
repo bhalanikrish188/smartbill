@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}{{ customer.name }}{% endblock %}
+{% block page_title %}{{ customer.name }}{% endblock %}
+{% block page_subtitle %}Customer Purchase History & Payment Ledger{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="sb-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-1">{{ customer.name }}</h2>
+          <div class="small text-muted">{{ customer.billing_address or 'No address saved' }}</div>
+        </div>
+        <a href="{{ url_for('billing.create') }}" class="btn btn-primary btn-sm">
+          <i class="bi bi-plus-lg"></i> New Invoice
+        </a>
+      </div>
+      <div class="row g-3 small">
+        <div class="col-sm-4"><span class="text-muted">Mobile:</span> <strong>{{ customer.phone }}</strong></div>
+        <div class="col-sm-4"><span class="text-muted">Email:</span> <strong>{{ customer.email or '-' }}</strong></div>
+        <div class="col-sm-4"><span class="text-muted">GSTIN:</span> <strong>{{ customer.gstin or 'Unregistered' }}</strong></div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="sb-kpi-card d-flex flex-column justify-content-center">
+      <div class="small text-muted">Outstanding Balance</div>
+      <div class="h3 fw-bold {% if customer.outstanding_balance > 0 %}text-warning{% else %}text-success{% endif %} mt-1 mb-0">
+        {{ customer.outstanding_balance | inr }}
+      </div>
+      <div class="small text-muted mt-1">{{ invoices | length }} total invoice(s)</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom"><h3 class="h6 fw-bold mb-0">Invoices</h3></div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Invoice #</th>
+              <th>Date</th>
+              <th class="text-end">Total</th>
+              <th class="text-end">Due</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for inv in invoices %}
+            <tr>
+              <td><a href="{{ url_for('invoices.detail', invoice_id=inv.id) }}" class="fw-semibold text-decoration-none">{{ inv.invoice_number }}</a></td>
+              <td class="small">{{ inv.invoice_date.strftime('%d %b %Y') }}</td>
+              <td class="text-end">{{ inv.grand_total | inr }}</td>
+              <td class="text-end">{{ inv.balance_due | inr }}</td>
+              <td><span class="badge badge-soft-primary">{{ inv.display_status.replace('_', ' ').title() }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-3 text-muted">No invoices yet.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom"><h3 class="h6 fw-bold mb-0">Payment History</h3></div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Method</th>
+              <th class="text-end">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pay in payments %}
+            <tr>
+              <td class="small">{{ pay.paid_at.strftime('%d %b %Y') }}</td>
+              <td class="text-uppercase small">{{ pay.payment_method.replace('_', ' ') }}</td>
+              <td class="text-end fw-semibold">{{ pay.amount | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center py-3 text-muted">No payments recorded.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

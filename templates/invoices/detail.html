@@ -1,0 +1,393 @@
+{% extends "base.html" %}
+{% block title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block page_title %}Invoice {{ invoice.invoice_number }}{% endblock %}
+{% block page_subtitle %}Issued {{ invoice.invoice_date.strftime('%d %b %Y') }} · {{ invoice.customer.name }}{% endblock %}
+
+{% block content %}
+<!-- Action Toolbar -->
+<div class="sb-card p-3 mb-3 d-flex flex-wrap gap-2 justify-content-between align-items-center">
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    {% set st = invoice.display_status %}
+    <span class="badge fs-6 {% if st == 'paid' %}badge-soft-success{% elif st == 'partially_paid' %}badge-soft-warning{% elif st == 'cancelled' %}badge-soft-danger{% else %}badge-soft-secondary{% endif %}">
+      {{ st.replace('_', ' ').title() }}
+    </span>
+    {% if invoice.credit_note_number %}
+    <span class="badge badge-soft-danger">Credit Note: {{ invoice.credit_note_number }}</span>
+    {% endif %}
+    {% if invoice.status == 'draft' %}
+    <a href="{{ url_for('billing.create', invoice_id=invoice.id) }}" class="btn btn-sm btn-warning">
+      <i class="bi bi-pencil-square me-1"></i> Edit / Finalize Draft
+    </a>
+    {% endif %}
+  </div>
+
+  <div class="d-flex flex-wrap gap-2 align-items-center">
+    <select id="pdfTemplateSwitch" class="form-select form-select-sm" style="width: auto;">
+      {% for key, label in templates %}
+      <option value="{{ key }}" {% if invoice.template_name == key %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <a id="previewPdfBtn" href="{{ url_for('invoices.print_view', invoice_id=invoice.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-eye me-1"></i> Preview & Print
+    </a>
+    <a id="downloadPdfBtn" href="{{ url_for('invoices.download_pdf', invoice_id=invoice.id) }}" class="btn btn-sm btn-primary">
+      <i class="bi bi-download me-1"></i> Download PDF
+    </a>
+    <button type="button" class="btn btn-sm btn-success" data-bs-toggle="modal" data-bs-target="#whatsappModal">
+      <i class="bi bi-whatsapp me-1"></i> WhatsApp
+    </button>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#emailModal">
+      <i class="bi bi-envelope-fill me-1"></i> Email PDF
+    </button>
+    {% if invoice.status == 'finalized' and invoice.balance_due > 0 %}
+    <button type="button" class="btn btn-sm btn-warning" data-bs-toggle="modal" data-bs-target="#paymentModal">
+      <i class="bi bi-cash-stack me-1"></i> Record Payment
+    </button>
+    {% endif %}
+    {% if current_user.is_manager_or_above and invoice.status != 'cancelled' %}
+    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#cancelModal">
+      <i class="bi bi-x-circle me-1"></i> Cancel
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="sb-card p-4">
+      <div class="row g-3 mb-4">
+        <div class="col-sm-6">
+          <div class="small text-muted text-uppercase fw-bold mb-1">From</div>
+          <div class="fw-bold">{{ invoice.shop.name }}</div>
+          <div class="small text-muted">{{ invoice.shop.address }}</div>
+          <div class="small">{{ invoice.shop.phone }} | {{ invoice.shop.email }}</div>
+          {% if invoice.shop.gstin %}<div class="small">GSTIN: <strong>{{ invoice.shop.gstin }}</strong></div>{% endif %}
+        </div>
+        <div class="col-sm-6">
+          <div class="small text-muted text-uppercase fw-bold mb-1">Bill To</div>
+          <div class="fw-bold">{{ invoice.customer.name }}</div>
+          <div class="small text-muted">{{ invoice.customer.billing_address or 'N/A' }}</div>
+          <div class="small">{{ invoice.customer.phone }}{% if invoice.customer.email %} | {{ invoice.customer.email }}{% endif %}</div>
+          {% if invoice.customer.gstin %}<div class="small">GSTIN: <strong>{{ invoice.customer.gstin }}</strong></div>{% endif %}
+        </div>
+      </div>
+
+      <div class="table-responsive mb-3">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Item</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Rate</th>
+              <th class="text-end">Disc</th>
+              <th class="text-end">Taxable</th>
+              <th class="text-end">GST</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in invoice.items %}
+            {% set tax_amt = (item.cgst_amount + item.sgst_amount + item.igst_amount) %}
+            <tr>
+              <td>{{ loop.index }}</td>
+              <td>
+                <div class="fw-semibold">{{ item.product_name_snapshot }}</div>
+                {% if item.sku_snapshot %}<div class="small text-muted">{{ item.sku_snapshot }}</div>{% endif %}
+              </td>
+              <td class="text-end">{{ item.quantity | qtyfmt }} {{ item.unit_snapshot }}</td>
+              <td class="text-end">{{ item.unit_price | inr }}</td>
+              <td class="text-end">{{ item.discount_amount | inr }}</td>
+              <td class="text-end">{{ item.taxable_value | inr }}</td>
+              <td class="text-end">{{ tax_amt | inr }} <span class="small text-muted">({{ item.gst_rate | qtyfmt }}%)</span></td>
+              <td class="text-end fw-semibold">{{ item.line_total | inr }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if invoice.invoice_notes %}
+      <div class="p-3 rounded-3 bg-body-tertiary small mb-2">
+        <strong>Invoice Notes:</strong> {{ invoice.invoice_notes }}
+      </div>
+      {% endif %}
+      {% if invoice.status == 'cancelled' %}
+      <div class="alert alert-danger small mb-0">
+        <strong>Cancelled</strong> on {{ invoice.cancelled_at.strftime('%d %b %Y %H:%M') if invoice.cancelled_at else '' }}.
+        Reason: {{ invoice.cancelled_reason }}
+        {% if invoice.credit_note_number %}(Credit Note: <strong>{{ invoice.credit_note_number }}</strong>){% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4 d-flex flex-column gap-3">
+    <div class="sb-card p-4">
+      <h2 class="h6 fw-bold mb-3">Financial Summary</h2>
+      <div class="d-flex justify-content-between small mb-1"><span>Subtotal</span><span>{{ invoice.subtotal | inr }}</span></div>
+      <div class="d-flex justify-content-between small mb-1 text-muted"><span>Item Discounts</span><span>- {{ invoice.item_discount_total | inr }}</span></div>
+      <div class="d-flex justify-content-between small mb-1 text-muted"><span>Bill Discount</span><span>- {{ invoice.bill_discount_amount | inr }}</span></div>
+      <div class="d-flex justify-content-between small mb-1 fw-medium"><span>Taxable Value</span><span>{{ invoice.taxable_amount | inr }}</span></div>
+      {% if invoice.supply_type == 'inter_state' %}
+      <div class="d-flex justify-content-between small mb-1"><span>IGST</span><span>{{ invoice.igst_amount | inr }}</span></div>
+      {% else %}
+      <div class="d-flex justify-content-between small mb-1"><span>CGST</span><span>{{ invoice.cgst_amount | inr }}</span></div>
+      <div class="d-flex justify-content-between small mb-1"><span>SGST</span><span>{{ invoice.sgst_amount | inr }}</span></div>
+      {% endif %}
+      <div class="d-flex justify-content-between small mb-2 text-muted"><span>Round Off</span><span>{{ invoice.round_off | inr }}</span></div>
+      <div class="border-top pt-2 d-flex justify-content-between fw-bold fs-5 mb-2">
+        <span>Grand Total</span><span class="text-primary">{{ invoice.grand_total | inr }}</span>
+      </div>
+      <div class="d-flex justify-content-between small"><span>Paid Amount</span><span class="text-success fw-semibold">{{ invoice.paid_amount | inr }}</span></div>
+      <div class="d-flex justify-content-between small"><span>Balance Due</span><span class="text-warning fw-semibold">{{ invoice.balance_due | inr }}</span></div>
+    </div>
+
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom"><h3 class="h6 fw-bold mb-0">Payments Recorded</h3></div>
+      <div class="list-group list-group-flush">
+        {% for pay in invoice.payments %}
+        <div class="list-group-item bg-transparent d-flex justify-content-between align-items-center small">
+          <div>
+            <div class="fw-semibold text-uppercase">{{ pay.payment_method.replace('_', ' ') }}</div>
+            <div class="text-muted">{{ pay.paid_at.strftime('%d %b %Y %H:%M') }}{% if pay.reference_number %} · Ref: {{ pay.reference_number }}{% endif %}</div>
+          </div>
+          <span class="fw-bold text-success">{{ pay.amount | inr }}</span>
+        </div>
+        {% else %}
+        <div class="p-3 small text-muted text-center">No payments recorded yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- WhatsApp Share Modal -->
+<div class="modal fade" id="whatsappModal" tabindex="-1">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-whatsapp text-success me-2"></i>Share Invoice on WhatsApp</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-info small">
+          <strong>Important:</strong> Standard WhatsApp Web links (`wa.me`) pre-fill the message text and customer number, while actual PDF file attachments require either your device's native Share Sheet or the optional WhatsApp Business Cloud API.
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Customer Mobile</label>
+            <input type="text" id="waPhoneInput" class="form-control" value="{{ invoice.customer.phone }}" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Invoice & Amount</label>
+            <input type="text" class="form-control" value="{{ invoice.invoice_number }} — {{ invoice.grand_total | inr }}" readonly />
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">WhatsApp Message</label>
+            <textarea id="waMsgInput" class="form-control" rows="6">{{ wa_message }}</textarea>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+          <a id="openWaUrlBtn" href="{{ wa_url }}" target="_blank" class="btn btn-success">
+            <i class="bi bi-box-arrow-up-right me-1"></i> Open WhatsApp Message Link
+          </a>
+          <button type="button" id="nativeSharePdfBtn" class="btn btn-outline-success">
+            <i class="bi bi-share me-1"></i> Native File Share (PDF)
+          </button>
+          <a href="{{ url_for('invoices.download_pdf', invoice_id=invoice.id) }}" class="btn btn-outline-secondary">
+            <i class="bi bi-download me-1"></i> Download PDF for Manual Attachment
+          </a>
+        </div>
+
+        <hr class="my-3" />
+        <div class="d-flex justify-content-between align-items-center">
+          <div>
+            <div class="fw-semibold small">WhatsApp Business Cloud API (Automated PDF Delivery)</div>
+            <div class="small text-muted">
+              {% if wa_cloud_configured %}
+                Cloud API is configured and ready.
+              {% else %}
+                Not configured. Add `WHATSAPP_API_ENABLED=true`, `WHATSAPP_PHONE_NUMBER_ID`, and `WHATSAPP_ACCESS_TOKEN` in `.env`.
+              {% endif %}
+            </div>
+          </div>
+          <form method="POST" action="{{ url_for('integrations.whatsapp_cloud_send', invoice_id=invoice.id) }}" data-loading="true">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="phone" value="{{ invoice.customer.phone }}" />
+            <button type="submit" class="btn btn-sm btn-outline-primary" {% if not wa_cloud_configured %}title="Will report configuration status"{% endif %}>
+              <i class="bi bi-cloud-upload me-1"></i> Send PDF via Cloud API
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Email PDF Modal -->
+<div class="modal fade" id="emailModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="POST" action="{{ url_for('integrations.send_email', invoice_id=invoice.id) }}" data-loading="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-envelope me-2"></i>Email Invoice PDF</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        {% if not smtp_configured %}
+        <div class="alert alert-warning small">
+          SMTP credentials are not configured in `.env`. Submitting will report an honest configuration error instead of faking delivery.
+        </div>
+        {% endif %}
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Recipient Email *</label>
+          <input type="email" name="email" class="form-control" value="{{ invoice.customer.email }}" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Subject *</label>
+          <input type="text" name="subject" class="form-control" value="Invoice {{ invoice.invoice_number }} from {{ invoice.shop.name }}" required />
+        </div>
+        <div>
+          <label class="form-label small fw-medium">Email Body</label>
+          <textarea name="body" class="form-control" rows="5">Dear {{ invoice.customer.name }},
+
+Please find attached your invoice {{ invoice.invoice_number }} dated {{ invoice.invoice_date.strftime('%d-%b-%Y') }} for {{ invoice.grand_total | inr }}.
+
+Thank you for your business!
+{{ invoice.shop.name }}
+{{ invoice.shop.phone }}</textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-send me-1"></i> Send Invoice PDF</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Record Payment Modal -->
+{% if invoice.status == 'finalized' and invoice.balance_due > 0 %}
+<div class="modal fade" id="paymentModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="POST" action="{{ url_for('invoices.record_payment', invoice_id=invoice.id) }}" data-loading="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Record Payment</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Amount (Max: {{ invoice.balance_due | inr }})</label>
+          <input type="number" step="0.01" min="0.01" max="{{ invoice.balance_due }}" name="amount" class="form-control" value="{{ invoice.balance_due }}" required />
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Payment Method</label>
+          <select name="payment_method" class="form-select">
+            <option value="cash">Cash</option>
+            <option value="upi">UPI</option>
+            <option value="card">Card</option>
+            <option value="bank_transfer">Bank Transfer</option>
+          </select>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-medium">Reference Number</label>
+          <input type="text" name="reference_number" class="form-control" />
+        </div>
+        <div>
+          <label class="form-label small fw-medium">Notes</label>
+          <input type="text" name="notes" class="form-control" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-primary">Save Payment</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Cancel / Credit Note Modal -->
+{% if current_user.is_manager_or_above and invoice.status != 'cancelled' %}
+<div class="modal fade" id="cancelModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" method="POST" action="{{ url_for('invoices.cancel_invoice', invoice_id=invoice.id) }}" data-loading="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-danger">Cancel Invoice & Issue Credit Note</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted">
+          Finalized invoices are preserved immutably for audit compliance. Cancelling issues a Credit Note, restores product stock, and reverses any unpaid customer balance.
+        </p>
+        <label class="form-label small fw-medium">Cancellation Reason *</label>
+        <textarea name="reason" class="form-control" rows="3" required minlength="3" placeholder="e.g., Customer returned items / Duplicate order"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Keep Invoice</button>
+        <button type="submit" class="btn btn-danger">Confirm Cancellation</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const tplSelect = document.getElementById("pdfTemplateSwitch");
+  const dlBtn = document.getElementById("downloadPdfBtn");
+  const prevBtn = document.getElementById("previewPdfBtn");
+
+  tplSelect.addEventListener("change", function () {
+    const t = encodeURIComponent(tplSelect.value);
+    dlBtn.href = "{{ url_for('invoices.download_pdf', invoice_id=invoice.id) }}?template=" + t;
+    prevBtn.href = "{{ url_for('invoices.print_view', invoice_id=invoice.id) }}?template=" + t;
+  });
+
+  // Update WhatsApp URL dynamically if user edits phone or message
+  const waPhone = document.getElementById("waPhoneInput");
+  const waMsg = document.getElementById("waMsgInput");
+  const waLink = document.getElementById("openWaUrlBtn");
+  function syncWaUrl() {
+    let digits = (waPhone.value || "").replace(/\D/g, "");
+    if (digits.length === 10) digits = "91" + digits;
+    waLink.href = `https://wa.me/${digits}?text=${encodeURIComponent(waMsg.value)}`;
+  }
+  waPhone.addEventListener("input", syncWaUrl);
+  waMsg.addEventListener("input", syncWaUrl);
+
+  // Native Web Share API with PDF file attachment (on supported browsers/devices)
+  document.getElementById("nativeSharePdfBtn").addEventListener("click", async function () {
+    if (!navigator.share || !navigator.canShare) {
+      window.SmartBill.toast("Native file sharing is not supported in this browser. Download the PDF or use WhatsApp Web link.", "warning");
+      return;
+    }
+    try {
+      const pdfUrl = "{{ url_for('invoices.download_pdf', invoice_id=invoice.id, download='0') }}";
+      const resp = await fetch(pdfUrl);
+      const blob = await resp.blob();
+      const file = new File([blob], "{{ invoice.invoice_number }}.pdf", { type: "application/pdf" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: "Invoice {{ invoice.invoice_number }}",
+          text: waMsg.value,
+          files: [file]
+        });
+      } else {
+        window.SmartBill.toast("This device does not allow PDF file sharing directly. Please download the PDF.", "warning");
+      }
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        window.SmartBill.toast("Could not share file: " + err.message, "danger");
+      }
+    }
+  });
+});
+</script>
+{% endblock %}

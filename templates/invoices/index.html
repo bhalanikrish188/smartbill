@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Invoices{% endblock %}
+{% block page_title %}Invoice History{% endblock %}
+{% block page_subtitle %}Search, filter, download PDFs, print, and share invoices{% endblock %}
+
+{% block content %}
+<div class="sb-card p-3 mb-3">
+  <form method="GET" action="{{ url_for('invoices.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">Search Invoice / Customer</label>
+      <input type="text" name="q" class="form-control" value="{{ q }}" placeholder="Invoice #, Customer, Phone..." />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">Status</label>
+      <select name="status" class="form-select">
+        <option value="">All</option>
+        <option value="paid" {% if status_filter == 'paid' %}selected{% endif %}>Paid</option>
+        <option value="partially_paid" {% if status_filter == 'partially_paid' %}selected{% endif %}>Partially Paid</option>
+        <option value="unpaid" {% if status_filter == 'unpaid' %}selected{% endif %}>Unpaid</option>
+        <option value="draft" {% if status_filter == 'draft' %}selected{% endif %}>Draft</option>
+        <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">From Date</label>
+      <input type="date" name="date_from" class="form-control" value="{{ date_from }}" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-medium">To Date</label>
+      <input type="date" name="date_to" class="form-control" value="{{ date_to }}" />
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+      <a href="{{ url_for('billing.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i> New</a>
+    </div>
+  </form>
+</div>
+
+<div class="sb-card overflow-hidden">
+  <div class="table-responsive">
+    <table class="table sb-table">
+      <thead>
+        <tr>
+          <th>Invoice #</th>
+          <th>Date</th>
+          <th>Customer</th>
+          <th class="text-end">Grand Total</th>
+          <th class="text-end">Balance Due</th>
+          <th>Status</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inv in invoices %}
+        <tr>
+          <td>
+            <a href="{{ url_for('invoices.detail', invoice_id=inv.id) }}" class="fw-semibold text-decoration-none">{{ inv.invoice_number }}</a>
+            {% if inv.credit_note_number %}
+            <div class="small text-danger">CN: {{ inv.credit_note_number }}</div>
+            {% endif %}
+          </td>
+          <td class="small">{{ inv.invoice_date.strftime('%d %b %Y') }}</td>
+          <td>
+            <div class="fw-medium">{{ inv.customer.name }}</div>
+            <div class="small text-muted">{{ inv.customer.phone }}</div>
+          </td>
+          <td class="text-end fw-semibold">{{ inv.grand_total | inr }}</td>
+          <td class="text-end">{{ inv.balance_due | inr }}</td>
+          <td>
+            {% set st = inv.display_status %}
+            <span class="badge {% if st == 'paid' %}badge-soft-success{% elif st == 'partially_paid' %}badge-soft-warning{% elif st == 'cancelled' %}badge-soft-danger{% else %}badge-soft-secondary{% endif %}">
+              {{ st.replace('_', ' ').title() }}
+            </span>
+          </td>
+          <td class="text-end text-nowrap">
+            <a href="{{ url_for('invoices.detail', invoice_id=inv.id) }}" class="btn btn-sm btn-outline-primary" title="View / Share">
+              <i class="bi bi-eye"></i>
+            </a>
+            <a href="{{ url_for('invoices.download_pdf', invoice_id=inv.id) }}" class="btn btn-sm btn-outline-secondary" title="Download PDF">
+              <i class="bi bi-file-earmark-pdf"></i>
+            </a>
+            <a href="{{ url_for('invoices.print_view', invoice_id=inv.id) }}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Print">
+              <i class="bi bi-printer"></i>
+            </a>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="text-center py-4 text-muted">No invoices found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pagination.pages > 1 %}
+  <div class="p-3 border-top d-flex justify-content-between align-items-center">
+    <div class="small text-muted">Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} invoices)</div>
+    <nav>
+      <ul class="pagination pagination-sm mb-0">
+        {% for pnum in pagination.iter_pages() %}
+          {% if pnum %}
+          <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
+            <a class="page-link" href="{{ url_for('invoices.index', page=pnum, q=q, status=status_filter, date_from=date_from, date_to=date_to) }}">{{ pnum }}</a>
+          </li>
+          {% else %}
+          <li class="page-item disabled"><span class="page-link">...</span></li>
+          {% endif %}
+        {% endfor %}
+      </ul>
+    </nav>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

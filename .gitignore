@@ -1,0 +1,21 @@
+# Python & Virtual Environment
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Environment Variables & Secrets
+.env
+
+# Local Database & Runtime Generated Files
+instance/*.db
+instance/*.sqlite*
+uploads/shop_*/
+generated_invoices/shop_*/
+
+# macOS & IDE
+.DS_Store
+.vscode/
+.idea/

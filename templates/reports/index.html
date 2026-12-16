@@ -1,0 +1,261 @@
+{% extends "base.html" %}
+{% block title %}Reports & GST{% endblock %}
+{% block page_title %}Sales, GST & Performance Reports{% endblock %}
+{% block page_subtitle %}Analyze revenue, tax liabilities, products, customers, and staff performance{% endblock %}
+
+{% block content %}
+<!-- Period & Date Filter -->
+<div class="sb-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('reports.index') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-medium">Quick Period</label>
+      <div class="btn-group w-100" role="group">
+        {% for p in ['daily', 'weekly', 'monthly', 'yearly'] %}
+        <a href="{{ url_for('reports.index', period=p) }}" class="btn btn-sm {% if period == p %}btn-primary{% else %}btn-outline-primary{% endif %}">
+          {{ p.title() }}
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">From Date</label>
+      <input type="date" name="date_from" class="form-control form-control-sm" value="{{ start_date }}" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">To Date</label>
+      <input type="date" name="date_to" class="form-control form-control-sm" value="{{ end_date }}" />
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-sm btn-primary w-100"><i class="bi bi-funnel me-1"></i> Apply</button>
+    </div>
+  </form>
+</div>
+
+<!-- Summary KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="small text-muted">Total Sales ({{ report.summary.count }} bills)</div>
+      <div class="h4 fw-bold text-primary mt-1 mb-0">{{ report.summary.grand_total | inr }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="small text-muted">Taxable Value</div>
+      <div class="h4 fw-bold mt-1 mb-0">{{ report.summary.taxable | inr }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="small text-muted">Total GST Collected</div>
+      <div class="h4 fw-bold text-info mt-1 mb-0">{{ report.summary.tax_total | inr }}</div>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="small text-muted">Collected / Pending</div>
+      <div class="h6 fw-bold mt-1 mb-0">
+        <span class="text-success">{{ report.summary.paid_amount | inr }}</span> /
+        <span class="text-warning">{{ report.summary.balance_due | inr }}</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Charts -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-8">
+    <div class="sb-card p-3 p-md-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Sales Over Selected Period</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='sales', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-filetype-csv me-1"></i> Export CSV
+        </a>
+      </div>
+      <div style="height: 250px;"><canvas id="reportSalesChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="sb-card p-3 p-md-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Payment Methods</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='payments', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">
+          <i class="bi bi-filetype-csv"></i>
+        </a>
+      </div>
+      <div style="height: 250px;"><canvas id="reportPaymentChart"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- GST & Payment Tables -->
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">GST Slab Summary</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='gst', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">CSV</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Rate</th>
+              <th class="text-end">Taxable</th>
+              <th class="text-end">CGST</th>
+              <th class="text-end">SGST</th>
+              <th class="text-end">IGST</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for g in report.gst_breakdown %}
+            <tr>
+              <td class="fw-semibold">{{ g[0] | qtyfmt }}%</td>
+              <td class="text-end">{{ g[1] | inr }}</td>
+              <td class="text-end">{{ g[2] | inr }}</td>
+              <td class="text-end">{{ g[3] | inr }}</td>
+              <td class="text-end">{{ g[4] | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="5" class="text-center py-3 text-muted">No GST records in this range.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">Employee Sales Report</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='employees', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">CSV</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Employee</th>
+              <th>Role</th>
+              <th class="text-end">Bills</th>
+              <th class="text-end">Sales</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for e in report.employee_sales %}
+            <tr>
+              <td class="fw-medium">{{ e[0] }}</td>
+              <td><span class="badge badge-soft-secondary text-uppercase">{{ e[1] }}</span></td>
+              <td class="text-end">{{ e[2] }}</td>
+              <td class="text-end fw-semibold">{{ e[3] | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3 text-muted">No employee sales in this range.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Product & Customer Sales -->
+<div class="row g-3">
+  <div class="col-lg-6">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">Product Sales Report</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='products', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">CSV</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Product</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Revenue</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in report.product_sales %}
+            <tr>
+              <td><div class="fw-medium">{{ p[0] }}</div><div class="small text-muted">{{ p[1] }}</div></td>
+              <td class="text-end">{{ p[2] | qtyfmt }}</td>
+              <td class="text-end fw-semibold">{{ p[4] | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="3" class="text-center py-3 text-muted">No product sales in this range.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="sb-card overflow-hidden">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h2 class="h6 fw-bold mb-0">Customer Sales Report</h2>
+        <a href="{{ url_for('reports.export_csv', report_type='customers', date_from=start_date, date_to=end_date) }}" class="btn btn-sm btn-outline-secondary">CSV</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table sb-table">
+          <thead>
+            <tr>
+              <th>Customer</th>
+              <th class="text-end">Bills</th>
+              <th class="text-end">Total</th>
+              <th class="text-end">Due</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for c in report.customer_sales %}
+            <tr>
+              <td><div class="fw-medium">{{ c[0] }}</div><div class="small text-muted">{{ c[1] }}</div></td>
+              <td class="text-end">{{ c[2] }}</td>
+              <td class="text-end fw-semibold">{{ c[3] | inr }}</td>
+              <td class="text-end">{{ c[4] | inr }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="4" class="text-center py-3 text-muted">No customer sales in this range.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const payload = {{ chart_payload | tojson }};
+  new Chart(document.getElementById("reportSalesChart"), {
+    type: "bar",
+    data: {
+      labels: payload.daily_labels,
+      datasets: [{
+        label: "Sales (₹)",
+        data: payload.daily_totals,
+        backgroundColor: "rgba(79, 70, 229, 0.8)",
+        borderRadius: 6
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById("reportPaymentChart"), {
+    type: "pie",
+    data: {
+      labels: payload.pay_labels.length ? payload.pay_labels : ["No Payments"],
+      datasets: [{
+        data: payload.pay_totals.length ? payload.pay_totals : [1],
+        backgroundColor: payload.pay_totals.length ? ["#4f46e5", "#10b981", "#06b6d4", "#f59e0b"] : ["#94a3b8"]
+      }]
+    },
+    options: { responsive: true, maintainAspectRatio: false }
+  });
+});
+</script>
+{% endblock %}

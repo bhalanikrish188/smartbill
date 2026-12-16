@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Shop Profile{% endblock %}
+{% block page_title %}Shop Profile & Invoice Settings{% endblock %}
+{% block page_subtitle %}Details configured here appear automatically on every invoice & PDF{% endblock %}
+
+{% block content %}
+<form method="POST" action="{{ url_for('settings.shop_profile') }}" enctype="multipart/form-data" data-loading="true">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="sb-card p-4 mb-3">
+        <h2 class="h6 fw-bold mb-3">Business Identity</h2>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Shop Name *</label>
+            <input type="text" name="name" class="form-control" value="{{ shop.name }}" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Owner Name *</label>
+            <input type="text" name="owner_name" class="form-control" value="{{ shop.owner_name }}" required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Business Type</label>
+            <input type="text" name="business_type" class="form-control" value="{{ shop.business_type }}" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Mobile Number *</label>
+            <input type="text" name="phone" class="form-control" value="{{ shop.phone }}" required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Business Email *</label>
+            <input type="email" name="email" class="form-control" value="{{ shop.email }}" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">GSTIN</label>
+            <input type="text" name="gstin" class="form-control text-uppercase" value="{{ shop.gstin }}" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">State & Code</label>
+            <select name="state_code" class="form-select">
+              {% for code, name in states %}
+              <option value="{{ code }}" {% if shop.state_code == code %}selected{% endif %}>{{ code }} - {{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Business Address</label>
+            <textarea name="address" class="form-control" rows="2">{{ shop.address }}</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-card p-4">
+        <h2 class="h6 fw-bold mb-3">Bank, UPI & Invoice Preferences</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Invoice Prefix</label>
+            <input type="text" name="invoice_prefix" class="form-control text-uppercase" value="{{ settings.invoice_prefix }}" maxlength="16" />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Default PDF Template</label>
+            <select name="default_template" class="form-select">
+              {% for key, label in templates %}
+              <option value="{{ key }}" {% if settings.default_template == key %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label small fw-medium">Grand Total Rounding</label>
+            <select name="rounding_mode" class="form-select">
+              <option value="nearest" {% if settings.rounding_mode == 'nearest' %}selected{% endif %}>Nearest Rupee</option>
+              <option value="up" {% if settings.rounding_mode == 'up' %}selected{% endif %}>Round Up</option>
+              <option value="down" {% if settings.rounding_mode == 'down' %}selected{% endif %}>Round Down</option>
+              <option value="none" {% if settings.rounding_mode == 'none' %}selected{% endif %}>Exact Paise (No Rounding)</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Bank Name</label>
+            <input type="text" name="bank_name" class="form-control" value="{{ settings.bank_name }}" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Branch Name</label>
+            <input type="text" name="branch_name" class="form-control" value="{{ settings.branch_name }}" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">Account Number</label>
+            <input type="text" name="account_number" class="form-control" value="{{ settings.account_number }}" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">IFSC Code</label>
+            <input type="text" name="ifsc_code" class="form-control text-uppercase" value="{{ settings.ifsc_code }}" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-medium">UPI ID</label>
+            <input type="text" name="upi_id" class="form-control" value="{{ settings.upi_id }}" placeholder="shop@upi" />
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Invoice Footer Message</label>
+            <input type="text" name="invoice_footer" class="form-control" value="{{ settings.invoice_footer }}" />
+          </div>
+          <div class="col-12">
+            <label class="form-label small fw-medium">Terms & Conditions</label>
+            <textarea name="terms_conditions" class="form-control" rows="3">{{ settings.terms_conditions }}</textarea>
+          </div>
+          <div class="col-12">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" name="enable_igst_auto" id="igstAuto" {% if settings.enable_igst_auto %}checked{% endif %} />
+              <label class="form-check-label small" for="igstAuto">Automatically switch to IGST when customer state differs from shop state</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4 d-flex flex-column gap-3">
+      <div class="sb-card p-4">
+        <h2 class="h6 fw-bold mb-3">Shop Logo</h2>
+        {% if shop.logo_path %}
+        <div class="p-2 border rounded text-center mb-3 bg-light">
+          <img src="{{ url_for('settings.serve_upload', rel_path=shop.logo_path) }}" alt="Shop Logo" style="max-height: 90px;" />
+        </div>
+        {% endif %}
+        <input type="file" name="logo" accept="image/*" class="form-control form-control-sm" />
+        <div class="small text-muted mt-1">PNG, JPG, or WEBP up to 5MB.</div>
+      </div>
+
+      <div class="sb-card p-4">
+        <h2 class="h6 fw-bold mb-3">Authorized Signature</h2>
+        {% if shop.signature_path %}
+        <div class="p-2 border rounded text-center mb-3 bg-light">
+          <img src="{{ url_for('settings.serve_upload', rel_path=shop.signature_path) }}" alt="Signature" style="max-height: 75px;" />
+        </div>
+        {% endif %}
+        <input type="file" name="signature" accept="image/*" class="form-control form-control-sm" />
+        <div class="small text-muted mt-1">Appears at bottom right of generated PDFs.</div>
+      </div>
+
+      <button type="submit" class="btn btn-primary py-2 fw-semibold">
+        <i class="bi bi-save me-1"></i> Save Shop Settings
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}
