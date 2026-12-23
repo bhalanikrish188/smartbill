@@ -31,8 +31,8 @@ def create_app(config_class=Config) -> Flask:
             raise RuntimeError("A production SECRET_KEY is required.")
         if app.config["OTP_PEPPER"] == "smartbill-dev-otp-pepper-change-in-production":
             raise RuntimeError("A production OTP_PEPPER is required.")
-        if app.config["SMS_PROVIDER"] != "twilio" or app.config["SMS_DEV_MODE"]:
-            raise RuntimeError("Production requires the Twilio SMS provider.")
+        if app.config["SMS_PROVIDER"] != "twilio" and not app.config["SMS_DEV_MODE"]:
+            raise RuntimeError("Production requires Twilio unless SMS_DEV_MODE is explicitly enabled.")
         if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite"):
             raise RuntimeError("Production requires a secure cloud database.")
         app.config["SESSION_COOKIE_SECURE"] = True
