@@ -20,10 +20,13 @@ def create_app(config_class=Config) -> Flask:
             "DATABASE_URL": app.config["DATABASE_URL"],
             "OTP_PEPPER": app.config["OTP_PEPPER"],
             "BACKUP_ENCRYPTION_KEY": app.config["BACKUP_ENCRYPTION_KEY"],
-            "TWILIO_ACCOUNT_SID": app.config["TWILIO_ACCOUNT_SID"],
-            "TWILIO_AUTH_TOKEN": app.config["TWILIO_AUTH_TOKEN"],
-            "TWILIO_FROM_NUMBER": app.config["TWILIO_FROM_NUMBER"],
         }
+        if not app.config["SMS_DEV_MODE"]:
+            required.update({
+                "TWILIO_ACCOUNT_SID": app.config["TWILIO_ACCOUNT_SID"],
+                "TWILIO_AUTH_TOKEN": app.config["TWILIO_AUTH_TOKEN"],
+                "TWILIO_FROM_NUMBER": app.config["TWILIO_FROM_NUMBER"],
+            })
         missing = [name for name, value in required.items() if not value]
         if missing:
             raise RuntimeError(f"Missing production environment variables: {', '.join(missing)}")
