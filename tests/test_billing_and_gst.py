@@ -2,6 +2,7 @@ from decimal import Decimal
 from models.billing import Invoice
 from models.catalog import Product
 from models.customer import Customer
+from models.ledger import CustomerLedger
 from services.invoice_calc import calculate_invoice_totals
 from tests.conftest import register_shop
 
@@ -127,3 +128,116 @@ def test_billing_flow_stock_deduction_immutability_and_cancellation(app, client)
         assert inv.credit_note_number == "CN-00001"
         assert len(inv.items) == 1
         assert Decimal(str(prod.stock_qty)) == Decimal("10.000")
+
+
+def test_barcode_lookup_duplicate_prevention_and_label(app, client):
+    register_shop(client, "ScanMart", "Owner", "scan@mart.com", state_code="27", prefix="SC")
+
+    first = client.post(
+        "/products/save",
+        data={
+            "name": "Barcode Item",
+            "sku": "BAR-1",
+            "barcode": "8901234567890",
+            "selling_price": "250",
+            "gst_rate": "18",
+            "stock_qty": "5",
+            "unit": "PCS",
+        },
+        follow_redirects=True,
+    )
+    assert first.status_code == 200
+
+    lookup = client.get("/api/products/barcode?barcode=8901234567890")
+    assert lookup.status_code == 200
+    assert lookup.get_json()["product"]["name"] == "Barcode Item"
+
+    duplicate = client.post(
+        "/products/save",
+        data={
+            "name": "Duplicate Barcode",
+            "sku": "BAR-2",
+            "barcode": "8901234567890",
+            "selling_price": "300",
+            "gst_rate": "18",
+            "stock_qty": "5",
+            "unit": "PCS",
+        },
+        follow_redirects=True,
+    )
+    assert duplicate.status_code == 200
+
+    with app.app_context():
+        duplicate_product = Product.query.filter_by(sku="BAR-2").first()
+        assert duplicate_product is None
+        labeled_product = Product.query.filter_by(sku="BAR-1").first()
+        label = client.get(f"/products/{labeled_product.id}/barcode-label")
+        assert label.status_code == 200
+        assert label.mimetype == "application/pdf"
+
+
+def test_barcode_not_found_returns_product_not_found(app, client):
+    register_shop(client, "MissingScan", "Owner", "missing@scan.com", state_code="27", prefix="MS")
+
+    response = client.get("/api/products/barcode?barcode=000000000000")
+    assert response.status_code == 404
+    assert response.get_json()["error"] == "Product Not Found"
+
+
+def test_completed_invoice_delete_is_blocked_and_cancellation_creates_reversal(app, client):
+    register_shop(client, "SafeBill", "Owner", "safe@bill.com", state_code="27", prefix="SAFE")
+    client.post(
+        "/products/save",
+        data={"name": "Safe Item", "sku": "SAFE-1", "selling_price": "100", "gst_rate": "18", "stock_qty": "5"},
+        follow_redirects=True,
+    )
+    client.post(
+        "/customers/save",
+        data={"name": "Safe Customer", "phone": "9876501111", "state_code": "27"},
+        follow_redirects=True,
+    )
+
+    with app.app_context():
+        product = Product.query.filter_by(sku="SAFE-1").first()
+        customer = Customer.query.filter_by(name="Safe Customer").first()
+
+    save = client.post(
+        "/api/billing/save",
+        json={
+            "action": "finalize",
+            "customer_id": customer.id,
+            "payment_method": "cash",
+            "paid_amount": 50,
+            "items": [{"product_id": product.id, "quantity": 1, "unit_price": 100, "gst_rate": 18}],
+        },
+    )
+    invoice_id = save.get_json()["invoice_id"]
+
+    delete = client.post(f"/invoices/{invoice_id}/delete", follow_redirects=True)
+    assert delete.status_code == 200
+    with app.app_context():
+        assert db_get(Invoice, invoice_id) is not None
+
+    cancel = client.post(
+        f"/invoices/{invoice_id}/cancel",
+        data={"reason": "Customer cancelled purchase"},
+        follow_redirects=True,
+    )
+    assert cancel.status_code == 200
+    with app.app_context():
+        invoice = db_get(Invoice, invoice_id)
+        customer = db_get(Customer, customer.id)
+        reversal = CustomerLedger.query.filter_by(
+            shop_id=invoice.shop_id,
+            invoice_id=invoice.id,
+            transaction_key=f"invoice-cancel-reversal-{invoice.id}",
+        ).first()
+        assert reversal is not None
+        assert reversal.entry_type == "credit"
+        assert reversal.credit_amount == Decimal("68.00")
+        assert customer.outstanding_balance == Decimal("0.00")
+
+
+def db_get(model, record_id):
+    from extensions import db
+    return db.session.get(model, record_id)

@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}API & Integration Settings{% endblock %}
+{% block page_title %}API & Integration Settings{% endblock %}
+{% block page_subtitle %}Secure provider configuration and connection status{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between gap-3 mb-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1">External Services</h2>
+    <p class="text-muted mb-0">Secrets remain server-side. Only masked configuration values are shown here.</p>
+  </div>
+  <a href="https://supabase.com/dashboard" target="_blank" rel="noopener" class="btn btn-outline-primary">
+    <i class="bi bi-box-arrow-up-right me-1"></i>Open Supabase
+  </a>
+</div>
+
+<div class="alert alert-info">
+  <strong>Security:</strong> Add real credentials only to the server environment or deployment secret manager.
+  Never place service-role keys or API secrets in browser JavaScript or public repositories.
+</div>
+
+<div class="row g-3">
+  {% for service in services %}
+  <div class="col-xl-6" id="{{ service.key }}">
+    <div class="sb-card h-100 p-4">
+      <div class="d-flex justify-content-between gap-3 align-items-start">
+        <div>
+          <h3 class="h5 fw-bold mb-1">{{ service.provider }}</h3>
+          <div class="small text-muted">{{ service.plan }}</div>
+        </div>
+        {% set status = service.status %}
+        <span class="badge {% if status == 'connected' %}badge-soft-success{% elif status == 'connection_failed' %}badge-soft-danger{% elif status == 'authentication_required' %}badge-soft-warning{% else %}badge-soft-secondary{% endif %}">
+          {% if status == 'connected' %}Connected
+          {% elif status == 'connection_failed' %}Connection Failed
+          {% elif status == 'authentication_required' %}Authentication Required
+          {% elif status == 'expired' %}Expired
+          {% elif status == 'paid_plan_required' %}Paid Plan Required
+          {% else %}Not Configured{% endif %}
+        </span>
+      </div>
+
+      <hr>
+
+      <div class="small">
+        <div class="d-flex justify-content-between py-1">
+          <span class="text-muted">Configuration</span>
+          <span class="fw-semibold">{{ "Configured" if service.configured else "Missing" }}</span>
+        </div>
+        <div class="d-flex justify-content-between py-1">
+          <span class="text-muted">Last successful test</span>
+          <span>{{ service.last_success_at or "-" }}</span>
+        </div>
+      </div>
+
+      {% if service.required_vars %}
+      <div class="mt-3">
+        <div class="small fw-semibold mb-2">Required configuration</div>
+        {% for variable in service.required_vars %}
+        <div class="d-flex justify-content-between align-items-center small border rounded px-2 py-1 mb-1">
+          <code>{{ variable }}</code>
+          <span class="text-muted">{{ service.masked_values.get(variable) or "Missing" }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if service.last_error %}
+      <div class="alert alert-danger small mt-3 mb-0">{{ service.last_error }}</div>
+      {% endif %}
+
+      <div class="d-flex flex-wrap gap-2 mt-4">
+        {% if service.testable %}
+        <form method="POST" action="{{ url_for('api_integrations.test_connection', service_key=service.key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-primary btn-sm" {% if not service.configured %}disabled{% endif %}>
+            <i class="bi bi-check-circle me-1"></i>Test Connection
+          </button>
+        </form>
+        {% endif %}
+        <a href="{{ service.dashboard_url }}" target="_blank" rel="noopener" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-gear me-1"></i>Configure
+        </a>
+        {% if service.enabled and service.status != 'not_configured' %}
+        <form method="POST" action="{{ url_for('api_integrations.disconnect', service_key=service.key) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-outline-danger btn-sm">
+            <i class="bi bi-x-circle me-1"></i>Disconnect
+          </button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<div class="sb-card p-4 mt-4">
+  <h2 class="h5 fw-bold">Provider Selection and Cost Notes</h2>
+  <ul class="mb-0">
+    <li><strong>Supabase PostgreSQL:</strong> free-tier available; production usage may require a paid project.</li>
+    <li><strong>Twilio SMS:</strong> paid pay-as-you-go. A real Twilio account and phone number are required.</li>
+    <li><strong>SMTP Email:</strong> free provider-dependent; Gmail App Passwords are recommended.</li>
+    <li><strong>WhatsApp Cloud API:</strong> Meta may charge beyond free conversation allowances.</li>
+    <li><strong>Razorpay:</strong> transaction fees apply. It is intentionally not activated without explicit approval.</li>
+    <li><strong>Sentry:</strong> free tier available; paid plans may be needed for higher volume.</li>
+  </ul>
+</div>
+{% endblock %}

@@ -1,5 +1,12 @@
 from decimal import Decimal
-from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
+import io
+import uuid
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.pdfgen import canvas
+from reportlab.graphics.barcode import code128
+from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for, send_file
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 from extensions import db
@@ -61,7 +68,21 @@ def save_product():
     product_id = request.form.get("product_id", type=int)
     name = (request.form.get("name") or "").strip()
     sku = (request.form.get("sku") or "").strip().upper()
+    hsn_sac = (request.form.get("hsn_sac") or "").strip().upper()
     barcode = (request.form.get("barcode") or "").strip()
+    if barcode:
+        duplicate_barcode = Product.query.filter_by(shop_id=shop_id, barcode=barcode)
+        if product_id:
+            duplicate_barcode = duplicate_barcode.filter(Product.id != product_id)
+        if duplicate_barcode.first():
+            flash(f"Barcode '{barcode}' is already assigned to another product.", "danger")
+            return redirect(url_for("products.index"))
+    else:
+        while True:
+            barcode = str(uuid.uuid4().int)[-12:].zfill(12)
+            if not Product.query.filter_by(shop_id=shop_id, barcode=barcode).first():
+                break
+
     category_id = request.form.get("category_id", type=int)
     description = (request.form.get("description") or "").strip()
     purchase_price = to_decimal(request.form.get("purchase_price"), "0")
@@ -101,6 +122,7 @@ def save_product():
 
     product.name = name
     product.sku = sku
+    product.hsn_sac = hsn_sac
     product.barcode = barcode
     product.category_id = category_id
     product.description = description
@@ -177,3 +199,54 @@ def api_search():
         )
     items = query.order_by(Product.name.asc()).limit(25).all()
     return jsonify({"products": [p.to_dict() for p in items]})
+
+
+@products_bp.route("/api/products/barcode")
+@login_required
+def api_find_by_barcode():
+    shop_id = current_shop_id()
+    barcode = (request.args.get("barcode") or "").strip()
+    if not barcode:
+        return jsonify({"error": "Barcode is required."}), 400
+
+    product = Product.query.filter_by(shop_id=shop_id, barcode=barcode, is_active=True).first()
+    if not product:
+        return jsonify({"error": "Product Not Found"}), 404
+
+    return jsonify({"product": product.to_dict()})
+
+
+@products_bp.route("/products/<int:product_id>/barcode-label")
+@login_required
+def barcode_label(product_id: int):
+    shop_id = current_shop_id()
+    product = get_shop_record_or_404(Product, product_id)
+
+    if not product.barcode:
+        barcode = str(uuid.uuid4().int)[-12:].zfill(12)
+        while Product.query.filter_by(shop_id=shop_id, barcode=barcode).first():
+            barcode = str(uuid.uuid4().int)[-12:].zfill(12)
+        product.barcode = barcode
+        db.session.commit()
+
+    output = io.BytesIO()
+    page = canvas.Canvas(output, pagesize=A4)
+    width, height = A4
+
+    barcode_code = code128.Code128(product.barcode, barWidth=0.35 * mm, barHeight=18 * mm)
+    label_width = 80 * mm
+    label_height = 30 * mm
+    x = (width - label_width) / 2
+    y = height - 55 * mm
+
+    page.roundRect(x, y, label_width, label_height, 3 * mm, stroke=1, fill=0)
+    page.setFont("Helvetica-Bold", 9)
+    page.drawCentredString(width / 2, y + 24 * mm, product.name[:45])
+    barcode_code.drawOn(page, width / 2 - 28 * mm, y + 9 * mm)
+    page.setFont("Helvetica", 8)
+    page.drawCentredString(width / 2, y + 3 * mm, f"{product.barcode}  |  {float(product.selling_price or 0):.2f}")
+
+    page.showPage()
+    page.save()
+    output.seek(0)
+    return send_file(output, mimetype="application/pdf", as_attachment=True, download_name=f"barcode-{product.sku}.pdf")

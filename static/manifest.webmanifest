@@ -1,0 +1,22 @@
+{
+  "name": "SmartBill - Smart Billing & Shop Management",
+  "short_name": "SmartBill",
+  "description": "Cloud-based billing and shop management for retailers.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

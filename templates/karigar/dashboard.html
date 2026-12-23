@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Karigar Management{% endblock %}
+{% block page_title %}Karigar Management{% endblock %}
+{% block page_subtitle %}Workers, advances, salaries, and payment ledger{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Karigar Dashboard</h2>
+    <div class="small text-muted">Live payment and outstanding overview</div>
+  </div>
+  <a href="{{ url_for('karigar.add') }}" class="btn btn-primary"><i class="bi bi-person-plus-fill me-1"></i>Add Karigar</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">Total Karigars</div><div class="fs-3 fw-bold">{{ total_karigars }}</div></div><div class="sb-kpi-icon text-primary bg-primary-subtle"><i class="bi bi-people-fill"></i></div></div></div></div>
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">Total Udhar Given</div><div class="fs-4 fw-bold">{{ udhar_given | inr }}</div></div><div class="sb-kpi-icon text-warning bg-warning-subtle"><i class="bi bi-cash-stack"></i></div></div></div></div>
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">Total Salary Paid</div><div class="fs-4 fw-bold">{{ salary_paid | inr }}</div></div><div class="sb-kpi-icon text-info bg-info-subtle"><i class="bi bi-wallet2"></i></div></div></div></div>
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">Amount Received Back</div><div class="fs-4 fw-bold">{{ received | inr }}</div></div><div class="sb-kpi-icon text-success bg-success-subtle"><i class="bi bi-arrow-down-left-circle-fill"></i></div></div></div></div>
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">Outstanding Balance</div><div class="fs-4 fw-bold">{{ outstanding | inr }}</div></div><div class="sb-kpi-icon text-danger bg-danger-subtle"><i class="bi bi-exclamation-circle-fill"></i></div></div></div></div>
+  <div class="col-sm-6 col-xl-4"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="text-muted small">This Month's Payments</div><div class="fs-4 fw-bold">{{ this_month | inr }}</div></div><div class="sb-kpi-icon text-primary bg-primary-subtle"><i class="bi bi-calendar-check-fill"></i></div></div></div></div>
+</div>
+
+<div class="sb-card overflow-hidden">
+  <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+    <div><h3 class="h6 fw-bold mb-0">Karigar Balances</h3><div class="small text-muted">Current outstanding for each worker</div></div>
+    <a href="{{ url_for('karigar.index') }}" class="btn btn-sm btn-outline-primary">View all</a>
+  </div>
+  <div class="table-responsive">
+    <table class="table sb-table">
+      <thead><tr><th>Karigar</th><th>Work Type</th><th>Status</th><th class="text-end">Balance</th><th class="text-end">Actions</th></tr></thead>
+      <tbody>
+      {% for karigar, balance in karigar_balances %}
+      <tr>
+        <td><a class="fw-semibold text-decoration-none" href="{{ url_for('karigar.detail', karigar_id=karigar.id) }}">{{ karigar.name }}</a><div class="small text-muted">{{ karigar.mobile }}</div></td>
+        <td>{{ karigar.work_type or '-' }}</td>
+        <td><span class="badge {% if karigar.status == 'active' %}badge-soft-success{% else %}badge-soft-secondary{% endif %}">{{ karigar.status|title }}</span></td>
+        <td class="text-end"><span class="badge {% if balance > 0 %}badge-soft-warning{% else %}badge-soft-success{% endif %}">{{ balance | inr }}</span></td>
+        <td class="text-end"><a href="{{ url_for('karigar.ledger', karigar_id=karigar.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-journal-text"></i></a></td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5" class="text-center py-5"><div class="text-muted mb-2">No karigars added yet</div><a href="{{ url_for('karigar.add') }}" class="btn btn-sm btn-primary">Add your first karigar</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

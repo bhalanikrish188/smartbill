@@ -31,6 +31,7 @@ class Invoice(db.Model):
     )
     invoice_number = db.Column(db.String(40), nullable=False)
     invoice_date = db.Column(db.Date, nullable=False, default=date.today)
+    financial_year = db.Column(db.String(9), nullable=False, default="2026-27", index=True)
     due_date = db.Column(db.Date, nullable=True)
 
     # Lifecycle status: draft | finalized | cancelled
@@ -58,8 +59,19 @@ class Invoice(db.Model):
     paid_amount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     balance_due = db.Column(db.Numeric(12, 2), nullable=False, default=0)
 
+    coupon_offer_id = db.Column(db.Integer, db.ForeignKey("coupon_offers.id", ondelete="SET NULL"), nullable=True, index=True)
+    coupon_code = db.Column(db.String(64), nullable=False, default="")
+    coupon_name = db.Column(db.String(150), nullable=False, default="")
+    coupon_discount = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+
+    previous_outstanding = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    current_invoice_outstanding = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+    total_customer_outstanding = db.Column(db.Numeric(12, 2), nullable=False, default=0)
+
     payment_notes = db.Column(db.Text, nullable=False, default="")
     invoice_notes = db.Column(db.Text, nullable=False, default="")
+    customer_name_override = db.Column(db.String(150), nullable=False, default="")
+    hide_customer_name = db.Column(db.Boolean, nullable=False, default=False)
 
     # Cancellation / Credit Note workflow (preserves original invoice snapshots)
     cancelled_reason = db.Column(db.Text, nullable=False, default="")
@@ -92,6 +104,12 @@ class Invoice(db.Model):
         return self.payment_status
 
     @property
+    def display_customer_name(self) -> str:
+        if self.hide_customer_name:
+            return ""
+        return self.customer_name_override or self.customer.name
+
+    @property
     def is_locked(self) -> bool:
         return self.status in (self.STATUS_FINALIZED, self.STATUS_CANCELLED)
 
@@ -112,6 +130,7 @@ class InvoiceItem(db.Model):
     # Immutable snapshots stored at billing time
     product_name_snapshot = db.Column(db.String(160), nullable=False)
     sku_snapshot = db.Column(db.String(64), nullable=False, default="")
+    hsn_sac_snapshot = db.Column(db.String(32), nullable=False, default="")
     unit_snapshot = db.Column(db.String(24), nullable=False, default="PCS")
 
     quantity = db.Column(db.Numeric(12, 3), nullable=False, default=1)

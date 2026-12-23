@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Credit & Debit Ledger{% endblock %}
+{% block page_title %}Credit & Debit Ledger{% endblock %}
+{% block page_subtitle %}Customer account balances and payment history{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-end mb-3"><a href="{{ url_for('ledger.customers') }}" class="btn btn-primary btn-sm"><i class="bi bi-person-lines-fill"></i> Customer Ledgers</a></div>
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="small text-muted">Total Customer Credit</div><div class="h4 fw-bold mb-0 mt-1">{{ stats.customer_credit|inr }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="small text-muted">Total Outstanding</div><div class="h4 fw-bold text-warning mb-0 mt-1">{{ stats.outstanding|inr }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="small text-muted">Debit Transactions</div><div class="h4 fw-bold mb-0 mt-1">{{ stats.debit_transactions }}</div></div></div>
+  <div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="small text-muted">Credit Transactions</div><div class="h4 fw-bold mb-0 mt-1">{{ stats.credit_transactions }}</div></div></div>
+</div>
+<div class="sb-card overflow-hidden"><div class="p-3 border-bottom d-flex justify-content-between"><h2 class="h6 fw-bold mb-0">Recent Transactions</h2><a href="{{ url_for('ledger.customers') }}" class="btn btn-sm btn-outline-primary">View Customers</a></div><div class="table-responsive"><table class="table sb-table"><thead><tr><th>Date</th><th>Customer</th><th>Invoice</th><th>Description</th><th class="text-end">Debit</th><th class="text-end">Credit</th><th class="text-end">Balance</th></tr></thead><tbody>{% for row in recent %}<tr><td>{{ row.transaction_date.strftime('%d-%m-%Y') }}</td><td><a href="{{ url_for('ledger.customer_detail', customer_id=row.customer_id) }}" class="text-decoration-none fw-semibold">{{ row.customer.name }}</a></td><td>{{ row.invoice_number or '-' }}</td><td>{{ row.description }}</td><td class="text-end">{{ row.debit_amount|inr }}</td><td class="text-end">{{ row.credit_amount|inr }}</td><td class="text-end fw-semibold">{{ row.balance_after|inr }}</td></tr>{% else %}<tr><td colspan="7" class="text-center py-4 text-muted">No ledger transactions yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

@@ -6,9 +6,18 @@
 {% block content %}
 <div class="sb-card p-3 mb-3">
   <form method="GET" action="{{ url_for('customers.index') }}" class="row g-2 align-items-end">
-    <div class="col-md-8">
+    <div class="col-md-5">
       <label class="form-label small fw-medium">Search Customers</label>
       <input type="text" name="q" class="form-control" value="{{ q }}" placeholder="Customer name, mobile number, or GSTIN..." />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-medium">Financial Year</label>
+      <select name="year" class="form-select">
+        <option value="all" {% if financial_year == 'all' %}selected{% endif %}>All Years</option>
+        {% for year in year_choices %}
+        <option value="{{ year }}" {% if financial_year == year %}selected{% endif %}>{{ year }}</option>
+        {% endfor %}
+      </select>
     </div>
     <div class="col-md-4 d-flex gap-2">
       <button type="submit" class="btn btn-outline-primary flex-grow-1"><i class="bi bi-search"></i> Search</button>
@@ -27,6 +36,7 @@
           <th>Customer Name</th>
           <th>Contact</th>
           <th>State / GSTIN</th>
+          <th>Financial Year</th>
           <th class="text-end">Outstanding</th>
           <th class="text-end">Actions</th>
         </tr>
@@ -46,6 +56,7 @@
             <div>{{ c.state or '-' }}</div>
             <div class="small text-muted">{{ c.gstin or 'Unregistered' }}</div>
           </td>
+          <td><span class="badge badge-soft-primary">{{ c.financial_year }}</span></td>
           <td class="text-end">
             <span class="badge {% if c.outstanding_balance > 0 %}badge-soft-warning{% else %}badge-soft-success{% endif %}">
               {{ c.outstanding_balance | inr }}
@@ -58,16 +69,14 @@
             <button type="button" class="btn btn-sm btn-outline-primary" onclick='openCustomerModal({{ c.to_dict() | tojson }})'>
               <i class="bi bi-pencil"></i>
             </button>
+            <a href="{{ url_for('customers.export_customer', customer_id=c.id) }}" class="btn btn-sm btn-outline-success" title="Export Backup"><i class="bi bi-download"></i></a>
             {% if current_user.is_manager_or_above %}
-            <form method="POST" action="{{ url_for('customers.delete_customer', customer_id=c.id) }}" class="d-inline" onsubmit="return confirm('Delete this customer?');">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
-              <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
-            </form>
+            <button type="button" class="btn btn-sm btn-outline-danger" title="Delete Customer" onclick="openCustomerDeleteModal({{ c.id }}, {{ c.name|tojson }}, {{ deletion_stats[c.id].invoices }}, {{ deletion_stats[c.id].items }}, {{ deletion_stats[c.id].payments }})"><i class="bi bi-trash"></i></button>
             {% endif %}
           </td>
         </tr>
         {% else %}
-        <tr><td colspan="5" class="text-center py-4 text-muted">No customers found.</td></tr>
+        <tr><td colspan="7" class="text-center py-4 text-muted">No customers found.</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -81,7 +90,7 @@
         {% for pnum in pagination.iter_pages() %}
           {% if pnum %}
           <li class="page-item {% if pnum == pagination.page %}active{% endif %}">
-            <a class="page-link" href="{{ url_for('customers.index', page=pnum, q=q) }}">{{ pnum }}</a>
+            <a class="page-link" href="{{ url_for('customers.index', page=pnum, q=q, year=financial_year) }}">{{ pnum }}</a>
           </li>
           {% else %}
           <li class="page-item disabled"><span class="page-link">...</span></li>
@@ -121,6 +130,16 @@
             <input type="text" name="gstin" id="cust_gstin" class="form-control text-uppercase" />
           </div>
           <div class="col-md-6">
+            <label class="form-label small fw-medium">Financial Year *</label>
+            <select name="financial_year" id="cust_financial_year" class="form-select" required>
+              {% for year in year_choices %}<option value="{{ year }}">{{ year }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">PAN</label>
+            <input type="text" name="pan" id="cust_pan" class="form-control text-uppercase" />
+          </div>
+          <div class="col-md-6">
             <label class="form-label small fw-medium">State</label>
             <select name="state_code" id="cust_state" class="form-select">
               <option value="">Select State</option>
@@ -142,10 +161,48 @@
     </form>
   </div>
 </div>
+
+<div class="modal fade" id="customerDeleteModal" tabindex="-1">
+  <div class="modal-dialog">
+    <form class="modal-content" id="customerDeleteForm" method="POST" data-loading="true">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold text-danger"><i class="bi bi-exclamation-triangle me-2"></i>Delete Complete Customer Record</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Permanently delete <strong id="deleteCustomerName"></strong>?</p>
+        <div class="alert alert-danger py-2 small mb-3">
+          This will delete <strong id="deleteInvoiceCount">0</strong> invoices,
+          <strong id="deleteItemCount">0</strong> invoice items, and
+          <strong id="deletePaymentCount">0</strong> payments. This cannot be undone.
+        </div>
+        <a id="deleteBackupLink" href="#" class="btn btn-sm btn-outline-success mb-3"><i class="bi bi-download me-1"></i>Download Backup First</a>
+        <label class="form-label small fw-medium">Type <strong>DELETE</strong> to confirm</label>
+        <input type="text" name="confirmation" class="form-control" autocomplete="off" required />
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-danger">Permanently Delete</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
+function openCustomerDeleteModal(customerId, name, invoiceCount, itemCount, paymentCount) {
+  document.getElementById("deleteCustomerName").textContent = name;
+  document.getElementById("deleteInvoiceCount").textContent = invoiceCount;
+  document.getElementById("deleteItemCount").textContent = itemCount;
+  document.getElementById("deletePaymentCount").textContent = paymentCount;
+  document.getElementById("customerDeleteForm").action = "/customers/" + customerId + "/delete";
+  document.getElementById("deleteBackupLink").href = "/customers/" + customerId + "/export";
+  document.querySelector("#customerDeleteForm input[name='confirmation']").value = "";
+  new bootstrap.Modal(document.getElementById("customerDeleteModal")).show();
+}
+
 function openCustomerModal(c = null) {
   document.getElementById("customerModalTitle").textContent = c ? "Edit Customer" : "Add Customer";
   document.getElementById("cust_id").value = c ? c.id : "";
@@ -153,6 +210,8 @@ function openCustomerModal(c = null) {
   document.getElementById("cust_phone").value = c ? c.phone : "";
   document.getElementById("cust_email").value = c ? (c.email || "") : "";
   document.getElementById("cust_gstin").value = c ? (c.gstin || "") : "";
+  document.getElementById("cust_pan").value = c ? (c.pan || "") : "";
+  document.getElementById("cust_financial_year").value = c ? (c.financial_year || "{{ current_financial_year }}") : "{{ current_financial_year }}";
   document.getElementById("cust_state").value = c ? (c.state_code || "") : "";
   document.getElementById("cust_addr").value = c ? (c.billing_address || "") : "";
   new bootstrap.Modal(document.getElementById("customerModal")).show();

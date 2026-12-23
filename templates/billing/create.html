@@ -52,15 +52,41 @@
     <!-- Product Search & Quick Grid -->
     <div class="sb-card p-3">
       <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
-        <div class="input-group flex-grow-1" style="max-width: 480px;">
+        <div class="input-group flex-grow-1" style="max-width: 360px;">
           <span class="input-group-text"><i class="bi bi-upc-scan"></i></span>
-          <input type="text" id="posProductSearch" class="form-control" placeholder="Search product name, SKU, or scan barcode + Enter..." />
+          <input type="text" id="posBarcodeInput" class="form-control" autocomplete="off" placeholder="Scan barcode here (Enter/auto)" />
+        </div>
+        <div class="input-group flex-grow-1" style="max-width: 360px;">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input type="text" id="posProductSearch" class="form-control" placeholder="Search product name or SKU" />
         </div>
         <button type="button" id="addCustomItemBtn" class="btn btn-outline-secondary btn-sm">
           <i class="bi bi-plus-circle me-1"></i> Custom Line Item
         </button>
       </div>
       <div class="row g-2" id="posProductGrid" style="max-height: 220px; overflow-y: auto;"></div>
+    </div>
+
+    <!-- Coupon & Offer Application -->
+    <div class="sb-card p-3">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-7">
+          <label class="form-label small fw-semibold mb-1">Apply Coupon Code</label>
+          <div class="input-group">
+            <input type="text" id="couponCodeInput" class="form-control text-uppercase" placeholder="Enter coupon code" autocomplete="off" />
+            <button type="button" id="applyCouponBtn" class="btn btn-primary">Apply Offer</button>
+          </div>
+        </div>
+        <div class="col-md-5">
+          <div id="couponAppliedBox" class="small d-none">
+            <div class="d-flex justify-content-between align-items-center">
+              <span><strong id="couponNameText"></strong> <span class="text-muted" id="couponCodeText"></span></span>
+              <button type="button" id="removeCouponBtn" class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg"></i></button>
+            </div>
+            <div class="text-success fw-semibold" id="couponDiscountText"></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Invoice Line Items Table -->
@@ -229,6 +255,8 @@ window.BILLING_CONFIG = {
   enableIgstAuto: {{ 'true' if (shop.settings and shop.settings.enable_igst_auto) else 'false' }},
   roundingMode: "{{ shop.settings.rounding_mode if shop.settings else 'nearest' }}",
   searchProductsUrl: "{{ url_for('products.api_search') }}",
+  validateCouponUrl: "{{ url_for('offers.api_validate') }}",
+  barcodeLookupUrl: "{{ url_for('products.api_find_by_barcode') }}",
   saveInvoiceUrl: "{{ url_for('billing.api_save_invoice') }}",
   quickCustomerUrl: "{{ url_for('customers.api_quick_create') }}",
   initialProducts: {{ products | tojson }},

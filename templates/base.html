@@ -4,16 +4,28 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="csrf-token" content="{{ csrf_token() }}" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>{% block title %}SmartBill{% endblock %} | Multi-Shop Billing</title>
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
   <link href="{{ url_for('static', filename='css/smartbill.css') }}" rel="stylesheet" />
+  <link href="{{ url_for('static', filename='css/smartbill-premium.css') }}" rel="stylesheet" />
   {% block extra_css %}{% endblock %}
 </head>
 <body>
+  <div id="pwaInstallBanner" class="alert alert-primary position-fixed bottom-0 start-50 translate-middle-x mb-3 shadow d-none" style="z-index:2060; max-width:92vw;">
+    <div class="d-flex align-items-center gap-3">
+      <span id="pwaInstallText">Install SmartBill for quick access.</span>
+      <button type="button" id="pwaInstallBtn" class="btn btn-primary btn-sm">Install</button>
+    </div>
+  </div>
   <div id="sb-loading-overlay">
     <div class="bg-body rounded-4 p-4 shadow text-center">
       <div class="spinner-border text-primary mb-2" role="status"></div>
@@ -25,66 +37,114 @@
 
   {% if current_user.is_authenticated %}
   <div class="sb-sidebar-backdrop" id="sbSidebarBackdrop"></div>
-  <div class="sb-wrapper">
+  <div class="sb-wrapper" id="sbAppWrapper">
     <!-- Sidebar -->
     <aside class="sb-sidebar no-print" id="sbSidebar">
       <div class="sb-brand">
         <div class="sb-brand-icon"><i class="bi bi-receipt-cutoff"></i></div>
-        <div class="overflow-hidden">
+        <div class="sb-brand-copy overflow-hidden">
           <div class="fw-bold text-white fs-5 lh-1">SmartBill</div>
           <div class="small text-truncate text-secondary mt-1">{{ current_user.shop.name }}</div>
         </div>
+        <button type="button" class="sb-sidebar-collapse d-none d-lg-grid" id="sidebarCollapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">
+          <i data-lucide="panel-left-close"></i>
+        </button>
       </div>
 
       <nav class="sb-nav">
-        <div class="sb-nav-label">Operations</div>
+        <div class="sb-nav-label">Main Menu</div>
         <a href="{{ url_for('dashboard.index') }}" class="sb-nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}">
-          <i class="bi bi-grid-1x2-fill"></i> Dashboard
+          <i data-lucide="layout-dashboard"></i><span class="sb-nav-text">Dashboard</span>
         </a>
         <a href="{{ url_for('billing.create') }}" class="sb-nav-link {% if request.endpoint == 'billing.create' %}active{% endif %}">
-          <i class="bi bi-plus-circle-fill"></i> New Bill / POS
+          <i data-lucide="shopping-cart"></i><span class="sb-nav-text">New Bill / POS</span>
         </a>
         <a href="{{ url_for('invoices.index') }}" class="sb-nav-link {% if request.blueprint == 'invoices' %}active{% endif %}">
-          <i class="bi bi-file-earmark-text-fill"></i> Invoices
+          <i data-lucide="file-text"></i><span class="sb-nav-text">Invoices</span>
+        </a>
+        <a href="{{ url_for('ledger.dashboard') }}" class="sb-nav-link {% if request.blueprint == 'ledger' %}active{% endif %}">
+          <i data-lucide="book-open"></i><span class="sb-nav-text">Credit & Debit Ledger</span>
+        </a>
+        <a href="{{ url_for('offers.dashboard') }}" class="sb-nav-link {% if request.blueprint == 'offers' %}active{% endif %}">
+          <i data-lucide="ticket-percent"></i><span class="sb-nav-text">Coupon & Offer Management</span>
+        </a>
+        <a href="{{ url_for('warranty.dashboard') }}" class="sb-nav-link {% if request.blueprint == 'warranty' %}active{% endif %}">
+          <i data-lucide="shield-check"></i><span class="sb-nav-text">Warranty Management</span>
+        </a>
+        <a href="{{ url_for('returns.dashboard') }}" class="sb-nav-link {% if request.blueprint == 'returns' %}active{% endif %}">
+          <i data-lucide="rotate-ccw"></i><span class="sb-nav-text">Return & Exchange</span>
         </a>
 
         <div class="sb-nav-label">Catalog & CRM</div>
         <a href="{{ url_for('products.index') }}" class="sb-nav-link {% if request.blueprint == 'products' %}active{% endif %}">
-          <i class="bi bi-box-seam-fill"></i> Products & Stock
+          <i data-lucide="package"></i><span class="sb-nav-text">Products & Stock</span>
         </a>
         <a href="{{ url_for('customers.index') }}" class="sb-nav-link {% if request.blueprint == 'customers' %}active{% endif %}">
-          <i class="bi bi-people-fill"></i> Customers
+          <i data-lucide="users"></i><span class="sb-nav-text">Customers</span>
         </a>
+
+        <div class="sb-nav-label">Workforce</div>
+        <a href="{{ url_for('staff.dashboard') }}" class="sb-nav-link {% if request.blueprint == 'staff' %}active{% endif %}">
+          <i data-lucide="user-check"></i><span class="sb-nav-text">Staff Attendance</span>
+        </a>
+        <div class="sb-nav-group {% if request.blueprint == 'karigar' %}open{% endif %}">
+          <button type="button" class="sb-nav-link sb-nav-group-toggle {% if request.blueprint == 'karigar' %}active{% endif %}" data-sb-nav-group="karigar">
+            <i data-lucide="hammer"></i>
+            <span class="sb-nav-text">Karigar Management</span>
+            <i data-lucide="chevron-down" class="sb-nav-chevron"></i>
+          </button>
+          <div class="sb-nav-submenu" id="sbNavKarigar">
+            <a href="{{ url_for('karigar.dashboard') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.dashboard' %}active{% endif %}"><i data-lucide="layout-grid"></i><span>Dashboard</span></a>
+            <a href="{{ url_for('karigar.index') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.index' %}active{% endif %}"><i data-lucide="contact"></i><span>All Karigars</span></a>
+            <a href="{{ url_for('karigar.add') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.add' %}active{% endif %}"><i data-lucide="user-plus"></i><span>Add Karigar</span></a>
+            <a href="{{ url_for('karigar.ledger_list') }}" class="sb-nav-sublink {% if request.endpoint.startswith('karigar.ledger') %}active{% endif %}"><i data-lucide="book-open"></i><span>Karigar Ledger</span></a>
+            <a href="{{ url_for('karigar.udhar') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.udhar' %}active{% endif %}"><i data-lucide="hand-coins"></i><span>Give Udhar</span></a>
+            <a href="{{ url_for('karigar.salary') }}" class="sb-nav-sublink {% if request.endpoint.startswith('karigar.salary') %}active{% endif %}"><i data-lucide="wallet"></i><span>Salary Payment</span></a>
+            <a href="{{ url_for('karigar.receive') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.receive' %}active{% endif %}"><i data-lucide="circle-dollar-sign"></i><span>Receive Payment</span></a>
+            <a href="{{ url_for('karigar.history') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.history' %}active{% endif %}"><i data-lucide="history"></i><span>Payment History</span></a>
+            <a href="{{ url_for('karigar.reports') }}" class="sb-nav-sublink {% if request.endpoint == 'karigar.reports' %}active{% endif %}"><i data-lucide="chart-no-axes-column"></i><span>Karigar Reports</span></a>
+          </div>
+        </div>
 
         {% if current_user.is_manager_or_above %}
         <div class="sb-nav-label">Analytics</div>
         <a href="{{ url_for('reports.index') }}" class="sb-nav-link {% if request.blueprint == 'reports' %}active{% endif %}">
-          <i class="bi bi-bar-chart-line-fill"></i> Reports & GST
+          <i data-lucide="chart-no-axes-combined"></i><span class="sb-nav-text">Reports & GST</span>
         </a>
         {% endif %}
 
         {% if current_user.is_owner %}
         <div class="sb-nav-label">Administration</div>
         <a href="{{ url_for('settings.shop_profile') }}" class="sb-nav-link {% if request.endpoint == 'settings.shop_profile' %}active{% endif %}">
-          <i class="bi bi-shop"></i> Shop Profile
+          <i data-lucide="store"></i><span class="sb-nav-text">Shop Profile</span>
+        </a>
+        <a href="{{ url_for('settings.invoice_customization') }}" class="sb-nav-link {% if request.endpoint == 'settings.invoice_customization' %}active{% endif %}">
+          <i data-lucide="palette"></i><span class="sb-nav-text">Invoice Customization</span>
         </a>
         <a href="{{ url_for('settings.employees') }}" class="sb-nav-link {% if request.endpoint == 'settings.employees' %}active{% endif %}">
-          <i class="bi bi-person-badge-fill"></i> Employees
+          <i data-lucide="contact-round"></i><span class="sb-nav-text">Employees</span>
+        </a>
+        <a href="{{ url_for('api_integrations.index') }}" class="sb-nav-link {% if request.blueprint == 'api_integrations' %}active{% endif %}">
+          <i data-lucide="plug-zap"></i><span class="sb-nav-text">API & Integration Settings</span>
         </a>
         {% endif %}
       </nav>
 
-      <div class="p-3 border-top border-secondary border-opacity-25 small">
-        <div class="d-flex align-items-center justify-content-between">
-          <div class="text-truncate">
+      <div class="sb-user-panel small">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="sb-user-avatar">{{ current_user.full_name[0] }}</div>
+          <div class="sb-user-copy text-truncate flex-grow-1">
             <div class="text-white fw-semibold text-truncate">{{ current_user.full_name }}</div>
             <span class="badge bg-primary bg-opacity-25 text-info text-uppercase" style="font-size: 0.65rem;">
               {{ current_user.role }}
             </span>
           </div>
-          <a href="{{ url_for('auth.logout') }}" class="btn btn-sm btn-outline-light border-opacity-25" title="Sign Out">
-            <i class="bi bi-box-arrow-right"></i>
-          </a>
+          <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="sb-user-logout" title="Sign Out" aria-label="Sign Out">
+              <i data-lucide="log-out"></i>
+            </button>
+          </form>
         </div>
       </div>
     </aside>
@@ -97,12 +157,12 @@
             <i class="bi bi-list fs-5"></i>
           </button>
           <div>
-            <h1 class="h5 mb-0 fw-bold">{% block page_title %}Dashboard{% endblock %}</h1>
+            <h1 class="h5 mb-0 fw-bold sb-topbar-title">{% block page_title %}Dashboard{% endblock %}</h1>
             <div class="small text-muted d-none d-sm-block">{% block page_subtitle %}{{ current_user.shop.name }}{% endblock %}</div>
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 sb-topbar-actions">
           <a href="{{ url_for('billing.create') }}" class="btn btn-primary btn-sm d-none d-md-inline-flex align-items-center gap-1">
             <i class="bi bi-lightning-charge-fill"></i> Quick Bill
           </a>
@@ -120,11 +180,19 @@
                 <div class="small text-muted">{{ current_user.email }}</div>
               </li>
               <li><hr class="dropdown-divider" /></li>
+              <li><a class="dropdown-item" href="{{ url_for('account.index') }}"><i class="bi bi-person me-2"></i>My Account</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('account.devices') }}"><i class="bi bi-laptop me-2"></i>My Devices</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('account.security') }}"><i class="bi bi-shield-lock me-2"></i>Security Settings</a></li>
               {% if current_user.is_owner %}
               <li><a class="dropdown-item" href="{{ url_for('settings.shop_profile') }}"><i class="bi bi-shop me-2"></i>Shop Profile</a></li>
               <li><a class="dropdown-item" href="{{ url_for('settings.employees') }}"><i class="bi bi-people me-2"></i>Employees</a></li>
               {% endif %}
-              <li><a class="dropdown-item text-danger" href="{{ url_for('auth.logout') }}"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</a></li>
+              <li>
+                <form method="POST" action="{{ url_for('auth.logout') }}" class="m-0">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Sign Out</button>
+                </form>
+              </li>
             </ul>
           </div>
         </div>
@@ -152,6 +220,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
   <script src="{{ url_for('static', filename='js/smartbill.js') }}"></script>
   {% block extra_js %}{% endblock %}
 </body>

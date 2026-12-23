@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}My Account{% endblock %}
+{% block page_title %}My Account{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <h2 class="h5 fw-bold">Account details</h2>
+        <div class="row g-3 mt-1">
+          <div class="col-md-6"><span class="text-muted small">Full name</span><div class="fw-semibold">{{ current_user.full_name }}</div></div>
+          <div class="col-md-6"><span class="text-muted small">Role</span><div class="text-capitalize fw-semibold">{{ current_user.role }}</div></div>
+          <div class="col-md-6"><span class="text-muted small">Mobile number</span><div class="fw-semibold">{{ current_user.phone }}</div></div>
+          <div class="col-md-6"><span class="text-muted small">Email address</span><div class="fw-semibold">{{ current_user.email or 'Not added' }}</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <h2 class="h6 fw-bold">Security</h2>
+        <a class="btn btn-outline-primary w-100 mb-2" href="{{ url_for('account.devices') }}"><i class="bi bi-laptop me-2"></i>My Devices</a>
+        <a class="btn btn-outline-primary w-100" href="{{ url_for('account.security') }}"><i class="bi bi-shield-lock me-2"></i>Security Settings</a>
+      </div>
+    </div>
+    <div class="card border-0 shadow-sm mt-4">
+      <div class="card-body p-4">
+        <h2 class="h6 fw-bold">Cloud backup & restore</h2>
+        <p class="text-muted small">Download an encrypted backup or restore missing records without deleting existing data.</p>
+        <a class="btn btn-outline-primary w-100 mb-2" href="{{ url_for('account.download_backup') }}"><i class="bi bi-cloud-download me-2"></i>Download backup</a>
+        <form method="POST" action="{{ url_for('account.restore_backup') }}" enctype="multipart/form-data">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <input type="file" name="backup_file" accept=".json.enc,.json,application/json" class="form-control form-control-sm mb-2" required />
+          <button class="btn btn-outline-warning w-100" type="submit">Restore missing records</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

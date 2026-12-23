@@ -16,6 +16,7 @@ def app(tmp_path):
     class LocalTestConfig(TestingConfig):
         UPLOAD_FOLDER = str(tmp_path / "uploads")
         GENERATED_INVOICES_FOLDER = str(tmp_path / "generated_invoices")
+        BACKUP_FOLDER = str(tmp_path / "backups")
 
     test_app = create_app(LocalTestConfig)
     with test_app.app_context():
@@ -33,14 +34,15 @@ def client(app):
     return app.test_client()
 
 
-def register_shop(client, shop_name, owner_name, email, password="Password123!", state_code="27", prefix="INV"):
-    return client.post(
+def register_shop(client, shop_name, owner_name, email, password="Password123!", state_code="27", prefix="INV", phone=None):
+    phone = phone or f"9{id(client) % 10**9:09d}"
+    response = client.post(
         "/register",
         data={
             "shop_name": shop_name,
             "owner_name": owner_name,
             "business_type": "Retail Store",
-            "phone": "9876543210",
+            "phone": phone,
             "email": email,
             "state_code": state_code,
             "gstin": "27AABCU9603R1ZM",
@@ -49,8 +51,15 @@ def register_shop(client, shop_name, owner_name, email, password="Password123!",
             "password": password,
             "confirm_password": password,
         },
-        follow_redirects=True,
+        follow_redirects=False,
     )
+    if response.status_code == 200:
+        return client.post(
+            "/verify-otp",
+            data={"otp": "123456"},
+            follow_redirects=True,
+        )
+    return response
 
 
 def login_user_client(client, email, password="Password123!"):

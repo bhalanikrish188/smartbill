@@ -1,4 +1,6 @@
 from models.catalog import Product
+from models.customer import Customer
+from models.billing import Invoice
 from tests.conftest import register_shop
 
 
@@ -57,3 +59,48 @@ def test_product_customer_crud_and_reports_csv(app, client):
         csv_resp = client.get(f"/reports/export/{rtype}.csv")
         assert csv_resp.status_code == 200
         assert csv_resp.mimetype == "text/csv"
+
+
+def test_customer_with_financial_history_cannot_be_deleted(app, client):
+    register_shop(client, "HistoryShop", "Owner", "history@shop.com", prefix="HIST")
+    client.post(
+        "/products/save",
+        data={"name": "History Item", "sku": "HIST-1", "selling_price": "100", "gst_rate": "18", "stock_qty": "5"},
+        follow_redirects=True,
+    )
+    client.post(
+        "/customers/save",
+        data={"name": "History Customer", "phone": "9876502222", "state_code": "27"},
+        follow_redirects=True,
+    )
+
+    with app.app_context():
+        product = Product.query.filter_by(sku="HIST-1").first()
+        customer = Customer.query.filter_by(name="History Customer").first()
+
+    response = client.post(
+        "/api/billing/save",
+        json={
+            "action": "finalize",
+            "customer_id": customer.id,
+            "payment_method": "cash",
+            "paid_amount": 0,
+            "items": [{"product_id": product.id, "quantity": 1, "unit_price": 100, "gst_rate": 18}],
+        },
+    )
+    assert response.status_code == 201
+
+    delete = client.post(
+        f"/customers/{customer.id}/delete",
+        data={"confirmation": "DELETE"},
+        follow_redirects=True,
+    )
+    assert delete.status_code == 200
+    with app.app_context():
+        assert db_get(Customer, customer.id) is not None
+        assert db_get(Invoice, response.get_json()["invoice_id"]) is not None
+
+
+def db_get(model, record_id):
+    from extensions import db
+    return db.session.get(model, record_id)

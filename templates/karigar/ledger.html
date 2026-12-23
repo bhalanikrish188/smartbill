@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ karigar.name }} Ledger{% endblock %}
+{% block page_title %}{{ karigar.name }} - Ledger{% endblock %}
+{% block page_subtitle %}Complete transaction history and running balance{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3"><div><a href="{{ url_for('karigar.detail', karigar_id=karigar.id) }}" class="text-decoration-none small"><i class="bi bi-arrow-left me-1"></i>{{ karigar.name }}</a></div><div class="d-flex gap-2"><a href="{{ url_for('karigar.udhar', karigar_id=karigar.id) }}" class="btn btn-outline-warning btn-sm">Give Udhar</a><a href="{{ url_for('karigar.salary', karigar_id=karigar.id) }}" class="btn btn-outline-primary btn-sm">Salary Payment</a><a href="{{ url_for('karigar.receive', karigar_id=karigar.id) }}" class="btn btn-success btn-sm">Receive Payment</a></div></div>
+
+<div class="row g-3 mb-3"><div class="col-md-4"><div class="sb-kpi-card"><div class="text-muted small">Outstanding Balance</div><div class="fs-3 fw-bold {% if balance>0 %}text-danger{% else %}text-success{% endif %}">{{ balance|inr }}</div></div></div><div class="col-md-4"><div class="sb-kpi-card"><div class="text-muted small">Mobile</div><div class="fs-5 fw-semibold">{{ karigar.mobile }}</div></div></div><div class="col-md-4"><div class="sb-kpi-card"><div class="text-muted small">Status</div><div class="fs-5 fw-semibold">{{ karigar.status|title }}</div></div></div></div>
+
+<div class="sb-card overflow-hidden"><div class="table-responsive"><table class="table sb-table"><thead><tr><th>Date</th><th>Description</th><th class="text-end">Udhar Given</th><th class="text-end">Salary Paid</th><th class="text-end">Amount Received</th><th class="text-end">Balance</th></tr></thead><tbody>
+{% for row in ledger %}{% set tx=row.tx %}<tr><td>{{ tx.transaction_date.strftime('%d-%m-%Y') }}</td><td><div class="fw-medium">{{ tx.description }}</div>{% if tx.reference_number %}<div class="small text-muted">Ref: {{ tx.reference_number }}</div>{% endif %}{% if tx.receipt_path %}<a href="{{ url_for('karigar.receipt', transaction_id=tx.id) }}" target="_blank" class="small text-decoration-none"><i class="bi bi-paperclip"></i> Receipt</a>{% endif %}</td><td class="text-end">{{ row.debit|inr if tx.transaction_type=='udhar_given' or tx.transaction_type=='opening_balance' else '-' }}</td><td class="text-end">{{ row.debit|inr if tx.transaction_type=='salary_paid' else '-' }}</td><td class="text-end text-success">{{ row.credit|inr if tx.transaction_type=='payment_received' else '-' }}</td><td class="text-end fw-bold">{{ row.balance|inr }}</td></tr>{% else %}<tr><td colspan="6" class="text-center py-5 text-muted">No transactions in this ledger.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

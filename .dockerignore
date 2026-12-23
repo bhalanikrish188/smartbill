@@ -1,0 +1,9 @@
+.git
+.venv
+.env
+instance
+uploads
+generated_invoices
+backups
+__pycache__
+*.pyc

@@ -9,6 +9,43 @@ def is_smtp_configured() -> bool:
     return bool(cfg.get("MAIL_SERVER") and cfg.get("MAIL_USERNAME") and cfg.get("MAIL_PASSWORD"))
 
 
+def send_email_verification(recipient_email: str, verification_url: str) -> tuple[bool, str]:
+    recipient_email = (recipient_email or "").strip()
+    if not recipient_email or "@" not in recipient_email:
+        return False, "A valid recipient email address is required."
+    if not is_smtp_configured():
+        return False, "SMTP email server is not configured."
+
+    cfg = current_app.config
+    msg = EmailMessage()
+    msg["Subject"] = "Verify your SmartBill email address"
+    msg["From"] = cfg.get("MAIL_DEFAULT_SENDER") or cfg["MAIL_USERNAME"]
+    msg["To"] = recipient_email
+    msg.set_content(
+        "Verify your SmartBill email address using this link within 60 minutes:\n\n"
+        f"{verification_url}\n\n"
+        "If you did not create this account, ignore this email."
+    )
+    try:
+        if cfg.get("MAIL_USE_SSL"):
+            with smtplib.SMTP_SSL(
+                cfg["MAIL_SERVER"], int(cfg.get("MAIL_PORT", 465)), timeout=15
+            ) as smtp:
+                smtp.login(cfg["MAIL_USERNAME"], cfg["MAIL_PASSWORD"])
+                smtp.send_message(msg)
+        else:
+            with smtplib.SMTP(
+                cfg["MAIL_SERVER"], int(cfg.get("MAIL_PORT", 587)), timeout=15
+            ) as smtp:
+                if cfg.get("MAIL_USE_TLS"):
+                    smtp.starttls()
+                smtp.login(cfg["MAIL_USERNAME"], cfg["MAIL_PASSWORD"])
+                smtp.send_message(msg)
+        return True, "Email verification sent."
+    except Exception as exc:
+        return False, f"Email verification delivery failed: {type(exc).__name__}."
+
+
 def send_invoice_email(
     recipient_email: str,
     subject: str,

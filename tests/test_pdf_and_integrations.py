@@ -87,3 +87,25 @@ def test_pdf_templates_and_whatsapp_email_honest_integrations(app, client, monke
     attachments = list(sent_messages[0].iter_attachments())
     assert len(attachments) == 1
     assert attachments[0].get_filename() == "PRT-00001.pdf"
+
+
+def test_local_upi_qr_generation(app, client):
+    register_shop(client, "UPI Shop", "UPI Owner", "upi@shop.com")
+    with app.app_context():
+        from extensions import db
+        from models.shop import Shop
+        from models.user import User
+        shop = db.session.get(
+            Shop, User.query.filter_by(email="upi@shop.com").first().shop_id
+        )
+        shop.settings.upi_id = "upiowner@okaxis"
+        db.session.commit()
+
+    page = client.get("/settings/upi-qr")
+    assert page.status_code == 200
+    assert b"UPI Payment QR" in page.data
+
+    qr = client.get("/settings/upi-qr/image?amount=125.50&note=Test%20payment")
+    assert qr.status_code == 200
+    assert qr.mimetype == "image/png"
+    assert qr.data.startswith(b"\x89PNG")

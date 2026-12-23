@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}All Karigars{% endblock %}
+{% block page_title %}All Karigars{% endblock %}
+{% block page_subtitle %}Manage worker profiles and balances{% endblock %}
+
+{% block content %}
+<div class="sb-card p-3 mb-3">
+  <form method="GET" class="row g-2 align-items-end">
+    <div class="col-md-7"><label class="form-label small fw-medium">Search</label><input type="text" name="q" class="form-control" value="{{ q }}" placeholder="Name, mobile, or work type"></div>
+    <div class="col-md-3"><label class="form-label small fw-medium">Status</label><select name="status" class="form-select"><option value="all" {% if status=='all' %}selected{% endif %}>All</option><option value="active" {% if status=='active' %}selected{% endif %}>Active</option><option value="inactive" {% if status=='inactive' %}selected{% endif %}>Inactive</option></select></div>
+    <div class="col-md-2 d-flex gap-2"><button class="btn btn-outline-primary flex-grow-1" type="submit"><i class="bi bi-search"></i></button><a href="{{ url_for('karigar.add') }}" class="btn btn-primary"><i class="bi bi-plus-lg"></i></a></div>
+  </form>
+</div>
+
+<div class="sb-card overflow-hidden">
+  <div class="table-responsive"><table class="table sb-table"><thead><tr><th>Karigar</th><th>Work / Salary</th><th>Joining</th><th>Status</th><th class="text-end">Balance</th><th class="text-end">Actions</th></tr></thead><tbody>
+  {% for k in karigars %}
+  <tr><td><a class="fw-semibold text-decoration-none" href="{{ url_for('karigar.detail', karigar_id=k.id) }}">{{ k.name }}</a><div class="small text-muted">{{ k.mobile }}</div></td><td>{{ k.work_type or '-' }}<div class="small text-muted">{{ k.salary_type|title }}</div></td><td>{{ k.joining_date.strftime('%d-%m-%Y') }}</td><td><span class="badge {% if k.status=='active' %}badge-soft-success{% else %}badge-soft-secondary{% endif %}">{{ k.status|title }}</span></td><td class="text-end"><span class="badge {% if balances[k.id] > 0 %}badge-soft-warning{% else %}badge-soft-success{% endif %}">{{ balances[k.id]|inr }}</span></td><td class="text-end"><a href="{{ url_for('karigar.detail', karigar_id=k.id) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a><a href="{{ url_for('karigar.edit', karigar_id=k.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a><a href="{{ url_for('karigar.ledger', karigar_id=k.id) }}" class="btn btn-sm btn-outline-info"><i class="bi bi-journal-text"></i></a></td></tr>
+  {% else %}<tr><td colspan="6" class="text-center py-5 text-muted">No karigars found.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

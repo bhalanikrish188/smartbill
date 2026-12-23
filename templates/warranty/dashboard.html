@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Warranty Management{% endblock %}
+{% block page_title %}Warranty Management{% endblock %}
+{% block page_subtitle %}Track product warranties, renewals and service history{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div></div>
+  <div class="d-flex gap-2"><a href="{{ url_for('warranty.export_csv') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-file-earmark-excel"></i> Export CSV</a><a href="{{ url_for('warranty.add') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Warranty</a></div>
+</div>
+<div class="row g-3 mb-4">
+  {% for label, key, icon, cls in [('Active Warranties','active','shield-check','success'),('Expiring Soon','soon','clock-history','warning'),('Expired','expired','x-circle','danger'),('Under Service','under_service','tools','primary')] %}
+  <div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="d-flex justify-content-between"><div><div class="small text-muted">{{ label }}</div><div class="h4 fw-bold mb-0 mt-1">{{ stats[key] }}</div></div><div class="sb-kpi-icon bg-{{ cls }} bg-opacity-10 text-{{ cls }}"><i class="bi bi-{{ icon }}"></i></div></div></div></div>
+  {% endfor %}
+</div>
+<div class="sb-card overflow-hidden"><div class="p-3 border-bottom d-flex justify-content-between"><h2 class="h6 fw-bold mb-0">Recent Warranties</h2><a href="{{ url_for('warranty.index') }}" class="btn btn-sm btn-outline-primary">View All</a></div><div class="table-responsive"><table class="table sb-table"><thead><tr><th>Warranty ID</th><th>Customer</th><th>Product</th><th>Serial</th><th>Expiry</th><th>Status</th></tr></thead><tbody>{% for record in recent %}<tr><td><a href="{{ url_for('warranty.detail', warranty_id=record.id) }}" class="fw-semibold text-decoration-none">{{ record.warranty_id }}</a></td><td>{{ record.customer_name }}<div class="small text-muted">{{ record.mobile_number }}</div></td><td>{{ record.product_name }}</td><td>{{ record.serial_number }}</td><td>{{ record.warranty_expiry_date.strftime('%d-%m-%Y') }}</td><td><span class="badge {% if record.display_status == 'Active' %}badge-soft-success{% elif record.display_status == 'Expiring Soon' %}badge-soft-warning{% elif record.display_status == 'Under Service' %}badge-soft-primary{% else %}badge-soft-danger{% endif %}">{{ record.display_status }}</span></td></tr>{% else %}<tr><td colspan="6" class="text-center py-4 text-muted">No warranty records yet.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

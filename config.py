@@ -2,6 +2,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 from dotenv import load_dotenv
+from cryptography.fernet import Fernet
 
 BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
@@ -51,7 +52,7 @@ STATE_NAME_TO_CODE = {name.lower(): code for code, name in INDIAN_STATES}
 
 
 def _resolve_database_uri() -> str:
-    """Resolve primary MySQL URI with optional local SQLite fallback when MySQL is unavailable."""
+    """Resolve PostgreSQL/MySQL URI with an optional local SQLite development fallback."""
     explicit_uri = os.getenv("DATABASE_URL", "").strip()
     use_fallback = os.getenv("USE_SQLITE_FALLBACK", "true").lower() == "true"
     sqlite_rel = os.getenv("SQLITE_PATH", "instance/smartbill_dev.db")
@@ -65,10 +66,17 @@ def _resolve_database_uri() -> str:
     if explicit_uri.startswith("sqlite"):
         return explicit_uri
 
+    if explicit_uri.startswith("postgres://"):
+        explicit_uri = explicit_uri.replace("postgres://", "postgresql+psycopg://", 1)
+    elif explicit_uri.startswith("postgresql://"):
+        explicit_uri = explicit_uri.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif explicit_uri.startswith("postgresql+psycopg://"):
+        pass
+
     if not use_fallback:
         return explicit_uri
 
-    # Test MySQL reachability briefly; fall back to SQLite if MySQL daemon is offline
+    # Test MySQL reachability briefly; fall back to SQLite if MySQL daemon is offline.
     if explicit_uri.startswith("mysql"):
         try:
             from sqlalchemy import create_engine, text
@@ -87,14 +95,16 @@ def _resolve_database_uri() -> str:
 class Config:
     """Base application configuration."""
 
+    ENV = os.getenv("APP_ENV", os.getenv("FLASK_ENV", "development"))
     SECRET_KEY = os.getenv("SECRET_KEY", "smartbill-dev-secret-change-in-production")
     WTF_CSRF_ENABLED = os.getenv("WTF_CSRF_ENABLED", "True").lower() == "true"
 
+    DATABASE_URL = os.getenv("DATABASE_URL", "")
     SQLALCHEMY_DATABASE_URI = _resolve_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     SQLALCHEMY_ENGINE_OPTIONS = (
         {"pool_pre_ping": True, "pool_recycle": 280}
-        if SQLALCHEMY_DATABASE_URI.startswith("mysql")
+        if SQLALCHEMY_DATABASE_URI.startswith(("mysql", "postgresql"))
         else {}
     )
 
@@ -102,6 +112,8 @@ class Config:
     GENERATED_INVOICES_FOLDER = str(
         (BASE_DIR / os.getenv("GENERATED_INVOICES_FOLDER", "generated_invoices")).resolve()
     )
+    BACKUP_FOLDER = str((BASE_DIR / os.getenv("BACKUP_FOLDER", "backups")).resolve())
+    BACKUP_ENCRYPTION_KEY = os.getenv("BACKUP_ENCRYPTION_KEY", "")
     MAX_CONTENT_LENGTH = int(os.getenv("MAX_CONTENT_LENGTH", 5 * 1024 * 1024))
     ALLOWED_IMAGE_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
@@ -110,6 +122,8 @@ class Config:
     SESSION_COOKIE_SAMESITE = os.getenv("SESSION_COOKIE_SAMESITE", "Lax")
     SESSION_COOKIE_SECURE = os.getenv("SESSION_COOKIE_SECURE", "False").lower() == "true"
     PERMANENT_SESSION_LIFETIME = timedelta(hours=12)
+    SESSION_INACTIVITY_SECONDS = int(os.getenv("SESSION_INACTIVITY_SECONDS", 30 * 60))
+    SESSION_ABSOLUTE_SECONDS = int(os.getenv("SESSION_ABSOLUTE_SECONDS", 12 * 60 * 60))
 
     # SMTP Email settings
     MAIL_SERVER = os.getenv("MAIL_SERVER", "")
@@ -127,6 +141,27 @@ class Config:
     WHATSAPP_ACCESS_TOKEN = os.getenv("WHATSAPP_ACCESS_TOKEN", "")
     WHATSAPP_DEFAULT_COUNTRY_CODE = os.getenv("WHATSAPP_DEFAULT_COUNTRY_CODE", "91")
 
+    # SMS OTP provider (Twilio)
+    SMS_PROVIDER = os.getenv("SMS_PROVIDER", "twilio")
+    SMS_DEV_MODE = os.getenv("SMS_DEV_MODE", "false").lower() == "true"
+    SMS_TEST_OTP = os.getenv("SMS_TEST_OTP", "")
+    TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+    TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+    TWILIO_FROM_NUMBER = os.getenv("TWILIO_FROM_NUMBER", "")
+    OTP_PEPPER = os.getenv("OTP_PEPPER", "smartbill-dev-otp-pepper-change-in-production")
+    OTP_TTL_SECONDS = int(os.getenv("OTP_TTL_SECONDS", 300))
+    OTP_RESEND_SECONDS = int(os.getenv("OTP_RESEND_SECONDS", 60))
+    OTP_MAX_ATTEMPTS = int(os.getenv("OTP_MAX_ATTEMPTS", 5))
+    OTP_HOUR_LIMIT = int(os.getenv("OTP_HOUR_LIMIT", 5))
+
+    # Optional paid/managed integrations. These are intentionally not activated
+    # until credentials are supplied and the corresponding provider is approved.
+    RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+    RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+    SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+    SUPABASE_URL = os.getenv("SUPABASE_URL", "")
+    SUPABASE_SERVICE_ROLE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+
 
 class TestingConfig(Config):
     """Isolated test configuration using in-memory/temp SQLite."""
@@ -135,3 +170,7 @@ class TestingConfig(Config):
     WTF_CSRF_ENABLED = False
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     SQLALCHEMY_ENGINE_OPTIONS = {}
+    SMS_PROVIDER = "console"
+    SMS_DEV_MODE = True
+    SMS_TEST_OTP = "123456"
+    BACKUP_ENCRYPTION_KEY = Fernet.generate_key().decode("utf-8")

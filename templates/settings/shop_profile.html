@@ -36,6 +36,14 @@
             <input type="text" name="gstin" class="form-control text-uppercase" value="{{ shop.gstin }}" />
           </div>
           <div class="col-md-6">
+            <label class="form-label small fw-medium">Business Registration Number</label>
+            <input type="text" name="registration_number" class="form-control" value="{{ shop.registration_number }}" placeholder="UDYAM / CIN / Registration No." />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-medium">PAN</label>
+            <input type="text" name="pan" class="form-control text-uppercase" value="{{ shop.pan }}" />
+          </div>
+          <div class="col-md-6">
             <label class="form-label small fw-medium">State & Code</label>
             <select name="state_code" class="form-select">
               {% for code, name in states %}
@@ -133,6 +141,17 @@
         {% endif %}
         <input type="file" name="signature" accept="image/*" class="form-control form-control-sm" />
         <div class="small text-muted mt-1">Appears at bottom right of generated PDFs.</div>
+      </div>
+
+      <div class="sb-card p-4">
+        <h2 class="h6 fw-bold mb-3">Shop Stamp</h2>
+        {% if shop.stamp_path %}
+        <div class="p-2 border rounded text-center mb-3 bg-light">
+          <img src="{{ url_for('settings.serve_upload', rel_path=shop.stamp_path) }}" alt="Shop Stamp" style="max-height: 75px;" />
+        </div>
+        {% endif %}
+        <input type="file" name="stamp" accept="image/*" class="form-control form-control-sm" />
+        <div class="small text-muted mt-1">Optional company or GST stamp for the PDF footer.</div>
       </div>
 
       <button type="submit" class="btn btn-primary py-2 fw-semibold">

@@ -30,6 +30,7 @@ class CalculatedItem:
     product_id: int | None
     product_name: str
     sku: str
+    hsn_sac: str
     unit: str
     quantity: Decimal
     unit_price: Decimal
@@ -120,6 +121,7 @@ def calculate_invoice_totals(
                 "product_id": row.get("product_id"),
                 "product_name": str(row.get("product_name") or "").strip()[:160],
                 "sku": str(row.get("sku") or "").strip()[:64],
+                "hsn_sac": str(row.get("hsn_sac") or "").strip()[:32],
                 "unit": str(row.get("unit") or "PCS").strip()[:24],
                 "qty": qty,
                 "unit_price": unit_price,
@@ -185,6 +187,7 @@ def calculate_invoice_totals(
                 product_id=line["product_id"],
                 product_name=line["product_name"],
                 sku=line["sku"],
+                hsn_sac=line["hsn_sac"],
                 unit=line["unit"],
                 quantity=line["qty"],
                 unit_price=line["unit_price"],

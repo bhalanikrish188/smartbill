@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}UPI QR{% endblock %}
+{% block page_title %}UPI QR{% endblock %}
+{% block page_subtitle %}Local QR generation for your configured UPI ID{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="sb-card p-4">
+      <div class="d-flex justify-content-between align-items-start gap-3">
+        <div>
+          <h2 class="h4 fw-bold mb-1">UPI Payment QR</h2>
+          <p class="text-muted mb-0">Generated locally by SmartBill. No payment API key is required.</p>
+        </div>
+        <a href="{{ url_for('settings.shop_profile') }}" class="btn btn-outline-primary btn-sm">Edit UPI ID</a>
+      </div>
+      <hr>
+      <div class="row g-4 align-items-center">
+        <div class="col-md-6 text-center">
+          <img id="upiQrImage" src="{{ url_for('settings.upi_qr_image') }}" alt="UPI QR code" class="img-fluid border rounded-3 p-2" style="max-width:280px;">
+        </div>
+        <div class="col-md-6">
+          <div class="mb-3">
+            <label class="form-label">UPI ID</label>
+            <input class="form-control" value="{{ upi_id }}" readonly>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="upiAmount">Amount (optional)</label>
+            <input id="upiAmount" type="number" min="0.01" step="0.01" class="form-control" placeholder="0.00">
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="upiNote">Payment note</label>
+            <input id="upiNote" type="text" class="form-control" value="SmartBill payment">
+          </div>
+          <button type="button" id="refreshUpiQr" class="btn btn-primary w-100">Generate QR</button>
+        </div>
+      </div>
+      <div class="alert alert-warning small mt-4 mb-0">
+        QR generation does not verify payment. A payment gateway is required for payment status
+        verification and reconciliation.
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+document.getElementById("refreshUpiQr").addEventListener("click", function () {
+  const amount = document.getElementById("upiAmount").value;
+  const note = document.getElementById("upiNote").value;
+  const params = new URLSearchParams();
+  if (amount) params.set("amount", amount);
+  if (note) params.set("note", note);
+  document.getElementById("upiQrImage").src =
+    "{{ url_for('settings.upi_qr_image') }}" + (params.toString() ? "?" + params.toString() : "");
+});
+</script>
+{% endblock %}

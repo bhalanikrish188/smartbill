@@ -3,15 +3,32 @@
 
   const cfg = window.BILLING_CONFIG || {};
   let cart = [];
+  let appliedCoupon = null;
 
   function round2(n) {
     return Math.round((Number(n || 0) + Number.EPSILON) * 100) / 100;
   }
 
   function addProductToCart(product) {
+    const availableStock = Number(product.stock_qty || 0);
     const existing = cart.find((item) => item.product_id === product.id);
+    const nextQuantity = round2((existing ? existing.quantity : 0) + 1);
+
+    if (availableStock <= 0) {
+      window.SmartBill.toast("Stock unavailable for '" + product.name + "'.", "warning");
+      return false;
+    }
+
+    function escapeHtml(value) {
+      return window.SmartBill.escapeHtml(value);
+    }
+    if (nextQuantity > availableStock) {
+      window.SmartBill.toast("Only " + availableStock + " " + (product.unit || "PCS") + " available for '" + product.name + "'.", "warning");
+      return false;
+    }
+
     if (existing) {
-      existing.quantity = round2(existing.quantity + 1);
+      existing.quantity = nextQuantity;
     } else {
       cart.push({
         product_id: product.id,
@@ -27,12 +44,13 @@
       });
     }
     renderCart();
+    return true;
   }
 
   function addCustomItem() {
     cart.push({
       product_id: null,
-      product_name: "Custom Item / Service",
+      product_name: "",
       sku: "",
       unit: "PCS",
       quantity: 1,
@@ -43,6 +61,12 @@
       max_stock: null,
     });
     renderCart();
+
+    const nameInput = document.querySelector(".item-name[data-idx='" + (cart.length - 1) + "']");
+    if (nameInput) {
+      nameInput.focus();
+      nameInput.select();
+    }
   }
 
   function computeTotals() {
@@ -132,6 +156,29 @@
     };
   }
 
+  function updateCartSummary(summary) {
+    document.getElementById("sumSubtotal").textContent = window.SmartBill.formatINR(summary.subtotal);
+    document.getElementById("sumItemDisc").textContent = "- " + window.SmartBill.formatINR(summary.itemDiscountTotal);
+    document.getElementById("sumBillDisc").textContent = "- " + window.SmartBill.formatINR(summary.billDiscAmt);
+    document.getElementById("sumTaxable").textContent = window.SmartBill.formatINR(summary.totalTaxable);
+    document.getElementById("sumCgst").textContent = window.SmartBill.formatINR(summary.totalCgst);
+    document.getElementById("sumSgst").textContent = window.SmartBill.formatINR(summary.totalSgst);
+    document.getElementById("sumIgst").textContent = window.SmartBill.formatINR(summary.totalIgst);
+    document.getElementById("sumRoundOff").textContent = window.SmartBill.formatINR(summary.roundOff);
+    document.getElementById("sumGrandTotal").textContent = window.SmartBill.formatINR(summary.grandTotal);
+
+    const supplyType = document.getElementById("supplyTypeSelect").value;
+    document.getElementById("cgstRow").classList.toggle("d-none", supplyType === "inter_state");
+    document.getElementById("sgstRow").classList.toggle("d-none", supplyType === "inter_state");
+    document.getElementById("igstRow").classList.toggle("d-none", supplyType !== "inter_state");
+
+    const paidInput = document.getElementById("paidAmountInput");
+    if (document.getElementById("autoFullPay").checked && document.getElementById("paymentMethodSelect").value !== "credit") {
+      paidInput.value = summary.grandTotal.toFixed(2);
+    }
+    updateBalancePreview(summary.grandTotal);
+  }
+
   function renderCart() {
     const tbody = document.getElementById("cartItemsBody");
     const emptyState = document.getElementById("cartEmptyRow");
@@ -148,9 +195,9 @@
         tr.innerHTML = `
           <td>
             ${it.product_id
-              ? `<div class="fw-semibold small">${it.product_name}</div>
-                 <div class="text-muted" style="font-size:0.72rem;">${it.sku} | Stock: ${it.max_stock ?? "-"} ${it.unit}</div>`
-              : `<input type="text" class="form-control form-control-sm item-name" data-idx="${idx}" value="${it.product_name}" />`
+              ? `<div class="fw-semibold small">${escapeHtml(it.product_name)}</div>
+                 <div class="text-muted" style="font-size:0.72rem;">${escapeHtml(it.sku)} | Stock: ${it.max_stock ?? "-"} ${escapeHtml(it.unit)}</div>`
+              : `<input type="text" class="form-control form-control-sm item-name" data-idx="${idx}" value="${escapeHtml(it.product_name)}" placeholder="Enter item name" />`
             }
           </td>
           <td style="width:92px;">
@@ -179,26 +226,7 @@
       });
     }
 
-    document.getElementById("sumSubtotal").textContent = window.SmartBill.formatINR(summary.subtotal);
-    document.getElementById("sumItemDisc").textContent = "- " + window.SmartBill.formatINR(summary.itemDiscountTotal);
-    document.getElementById("sumBillDisc").textContent = "- " + window.SmartBill.formatINR(summary.billDiscAmt);
-    document.getElementById("sumTaxable").textContent = window.SmartBill.formatINR(summary.totalTaxable);
-    document.getElementById("sumCgst").textContent = window.SmartBill.formatINR(summary.totalCgst);
-    document.getElementById("sumSgst").textContent = window.SmartBill.formatINR(summary.totalSgst);
-    document.getElementById("sumIgst").textContent = window.SmartBill.formatINR(summary.totalIgst);
-    document.getElementById("sumRoundOff").textContent = window.SmartBill.formatINR(summary.roundOff);
-    document.getElementById("sumGrandTotal").textContent = window.SmartBill.formatINR(summary.grandTotal);
-
-    const supplyType = document.getElementById("supplyTypeSelect").value;
-    document.getElementById("cgstRow").classList.toggle("d-none", supplyType === "inter_state");
-    document.getElementById("sgstRow").classList.toggle("d-none", supplyType === "inter_state");
-    document.getElementById("igstRow").classList.toggle("d-none", supplyType !== "inter_state");
-
-    const paidInput = document.getElementById("paidAmountInput");
-    if (document.getElementById("autoFullPay").checked && document.getElementById("paymentMethodSelect").value !== "credit") {
-      paidInput.value = summary.grandTotal.toFixed(2);
-    }
-    updateBalancePreview(summary.grandTotal);
+    updateCartSummary(summary);
   }
 
   function updateBalancePreview(grandTotal) {
@@ -220,8 +248,8 @@
       col.innerHTML = `
         <div class="sb-pos-product h-100 d-flex flex-column justify-content-between">
           <div>
-            <div class="fw-semibold small text-truncate" title="${p.name}">${p.name}</div>
-            <div class="text-muted" style="font-size:0.72rem;">${p.sku} · GST ${p.gst_rate}%</div>
+            <div class="fw-semibold small text-truncate" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</div>
+              <div class="text-muted" style="font-size:0.72rem;">${escapeHtml(p.sku)} · GST ${p.gst_rate}%</div>
           </div>
           <div class="d-flex justify-content-between align-items-center mt-2">
             <span class="fw-bold text-primary small">${window.SmartBill.formatINR(p.selling_price)}</span>
@@ -239,6 +267,32 @@
     const res = await fetch(`${cfg.searchProductsUrl}?q=${encodeURIComponent(query)}`);
     const data = await res.json();
     renderProductGrid(data.products || []);
+  }
+
+  async function scanBarcode(barcode) {
+    const cleanBarcode = String(barcode || "").trim();
+    const barcodeInput = document.getElementById("posBarcodeInput");
+    if (!cleanBarcode) return;
+
+    try {
+      const res = await fetch(`${cfg.barcodeLookupUrl}?barcode=${encodeURIComponent(cleanBarcode)}`);
+      const data = await res.json();
+      if (!res.ok) {
+        window.SmartBill.toast(data.error || "Product Not Found", "danger");
+        return;
+      }
+
+      if (addProductToCart(data.product)) {
+        window.SmartBill.toast(data.product.name + " added to bill", "success");
+      }
+    } catch (err) {
+      window.SmartBill.toast("Could not scan barcode. Please try again.", "danger");
+    } finally {
+      if (barcodeInput) {
+        barcodeInput.value = "";
+        barcodeInput.focus();
+      }
+    }
   }
 
   async function saveInvoice(actionMode) {
@@ -266,6 +320,7 @@
       payment_reference: document.getElementById("paymentRefInput").value,
       payment_notes: document.getElementById("paymentNotesInput").value,
       invoice_notes: document.getElementById("invoiceNotesInput").value,
+      coupon_code: appliedCoupon ? appliedCoupon.coupon_code : "",
       items: cart,
     };
 
@@ -300,7 +355,25 @@
     }
     renderCart();
 
-    // Product search debounce + Enter quick-add for barcode scanners
+    const barcodeInput = document.getElementById("posBarcodeInput");
+    let barcodeTimer = null;
+    barcodeInput.focus();
+    barcodeInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        clearTimeout(barcodeTimer);
+        scanBarcode(barcodeInput.value);
+      }
+    });
+    barcodeInput.addEventListener("input", function () {
+      clearTimeout(barcodeTimer);
+      const barcode = barcodeInput.value.trim();
+      if (barcode.length >= 6) {
+        barcodeTimer = setTimeout(() => scanBarcode(barcode), 120);
+      }
+    });
+
+    // Product search debounce + Enter quick-add
     let timer = null;
     const searchInput = document.getElementById("posProductSearch");
     searchInput.addEventListener("input", function () {
@@ -323,6 +396,54 @@
 
     document.getElementById("addCustomItemBtn").addEventListener("click", addCustomItem);
 
+    async function applyCoupon() {
+      const customerId = document.getElementById("customerSelect").value;
+      const code = document.getElementById("couponCodeInput").value.trim().toUpperCase();
+      if (!customerId) {
+        window.SmartBill.toast("Please select a customer before applying a coupon.", "warning");
+        return;
+      }
+      if (!code) {
+        window.SmartBill.toast("Enter a coupon code.", "warning");
+        return;
+      }
+      if (!cart.length) {
+        window.SmartBill.toast("Add at least one item before applying a coupon.", "warning");
+        return;
+      }
+      try {
+        const res = await fetch(cfg.validateCouponUrl, {
+          method: "POST",
+          headers: {"Content-Type": "application/json", "X-CSRFToken": window.SmartBill.getCsrfToken()},
+          body: JSON.stringify({coupon_code: code, customer_id: Number(customerId), items: cart})
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          window.SmartBill.toast(data.error || "Coupon could not be applied.", "danger");
+          return;
+        }
+        appliedCoupon = data;
+        document.getElementById("couponCodeInput").value = data.coupon_code;
+        document.getElementById("couponAppliedBox").classList.remove("d-none");
+        document.getElementById("couponNameText").textContent = data.offer_name;
+        document.getElementById("couponCodeText").textContent = "(" + data.coupon_code + ")";
+        document.getElementById("couponDiscountText").textContent = "Discount: " + window.SmartBill.formatINR(data.discount);
+        window.SmartBill.toast(data.offer_name + " applied", "success");
+      } catch (err) {
+        window.SmartBill.toast("Could not validate coupon.", "danger");
+      }
+    }
+
+    document.getElementById("applyCouponBtn").addEventListener("click", applyCoupon);
+    document.getElementById("couponCodeInput").addEventListener("keydown", function (e) {
+      if (e.key === "Enter") { e.preventDefault(); applyCoupon(); }
+    });
+    document.getElementById("removeCouponBtn").addEventListener("click", function () {
+      appliedCoupon = null;
+      document.getElementById("couponCodeInput").value = "";
+      document.getElementById("couponAppliedBox").classList.add("d-none");
+    });
+
     // Cart input delegation
     document.getElementById("cartItemsBody").addEventListener("input", function (e) {
       const idx = Number(e.target.dataset.idx);
@@ -332,13 +453,24 @@
       if (e.target.classList.contains("item-price")) cart[idx].unit_price = Number(e.target.value || 0);
       if (e.target.classList.contains("item-disc-val")) cart[idx].discount_value = Number(e.target.value || 0);
       if (e.target.classList.contains("item-gst")) cart[idx].gst_rate = Number(e.target.value || 0);
-      renderCart();
+
+      const summary = computeTotals();
+      const lineTotalCell = e.target.closest("tr").querySelector("td:nth-last-child(2)");
+      if (lineTotalCell && summary.preLines[idx]) {
+        lineTotalCell.textContent = window.SmartBill.formatINR(summary.preLines[idx].lineTotal);
+      }
+      updateCartSummary(summary);
     });
     document.getElementById("cartItemsBody").addEventListener("change", function (e) {
       const idx = Number(e.target.dataset.idx);
       if (e.target.classList.contains("item-disc-type") && cart[idx]) {
         cart[idx].discount_type = e.target.value;
-        renderCart();
+        const summary = computeTotals();
+        const lineTotalCell = e.target.closest("tr").querySelector("td:nth-last-child(2)");
+        if (lineTotalCell && summary.preLines[idx]) {
+          lineTotalCell.textContent = window.SmartBill.formatINR(summary.preLines[idx].lineTotal);
+        }
+        updateCartSummary(summary);
       }
     });
     document.getElementById("cartItemsBody").addEventListener("click", function (e) {

@@ -21,7 +21,7 @@ def build_whatsapp_message(invoice) -> str:
     amt = f"Rs. {Decimal(str(invoice.grand_total)):,.2f}"
     bal = f"Rs. {Decimal(str(invoice.balance_due)):,.2f}"
     lines = [
-        f"Hello {customer.name},",
+        f"Hello {invoice.display_customer_name or 'Customer'},",
         f"Thank you for shopping with *{shop.name}*!",
         "",
         f"Invoice No: *{invoice.invoice_number}*",

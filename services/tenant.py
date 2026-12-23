@@ -5,6 +5,7 @@ from pathlib import Path
 from flask import abort, current_app, flash, jsonify, redirect, request, url_for
 from flask_login import current_user, login_required
 from PIL import Image
+from sqlalchemy import text
 from werkzeug.utils import secure_filename
 from extensions import db
 
@@ -14,6 +15,16 @@ def current_shop_id() -> int:
     if not current_user or not current_user.is_authenticated:
         abort(401)
     return int(current_user.shop_id)
+
+
+def set_database_shop_context(shop_id: int) -> None:
+    """Set a transaction-local PostgreSQL tenant context for RLS policies."""
+    if db.engine.dialect.name != "postgresql":
+        return
+    db.session.execute(
+        text("SELECT set_config('app.current_shop_id', :shop_id, true)"),
+        {"shop_id": str(int(shop_id))},
+    )
 
 
 def get_shop_record_or_404(model, record_id: int):
@@ -33,7 +44,10 @@ def role_required(*roles: str):
         def wrapper(*args, **kwargs):
             if not current_user.is_active or not current_user.shop.is_active:
                 abort(403)
-            if current_user.role not in roles:
+            allowed_roles = set(roles)
+            if current_user.role == "staff" and "cashier" in allowed_roles:
+                allowed_roles.add("staff")
+            if current_user.role not in allowed_roles:
                 if request.is_json or request.path.startswith("/api/"):
                     return jsonify({"error": "Insufficient permissions for this action."}), 403
                 flash("You do not have permission to access that section.", "danger")

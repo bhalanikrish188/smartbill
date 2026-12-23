@@ -46,10 +46,13 @@ def seed_demo_data():
     )
 
     owner1 = User(shop_id=shop1.id, full_name="Rajesh Sharma", email="rajesh@apexelectronics.in", phone="9822011223", role=User.ROLE_OWNER)
+    owner1.mobile_verified = True
     owner1.set_password("Demo@1234")
     mgr1 = User(shop_id=shop1.id, full_name="Priya Nair", email="priya@apexelectronics.in", phone="9822011224", role=User.ROLE_MANAGER)
+    mgr1.mobile_verified = True
     mgr1.set_password("Demo@1234")
     cash1 = User(shop_id=shop1.id, full_name="Amit Verma", email="amit@apexelectronics.in", phone="9822011225", role=User.ROLE_CASHIER)
+    cash1.mobile_verified = True
     cash1.set_password("Demo@1234")
     db.session.add_all([owner1, mgr1, cash1])
 
@@ -155,6 +158,7 @@ def seed_demo_data():
     db.session.flush()
     db.session.add(ShopSettings(shop_id=shop2.id, invoice_prefix="GM", default_template="modern_retail", upi_id="greenmart@okicici"))
     owner2 = User(shop_id=shop2.id, full_name="Neha Kulkarni", email="neha@greenmart.in", phone="9900112233", role=User.ROLE_OWNER)
+    owner2.mobile_verified = True
     owner2.set_password("Demo@1234")
     cat2 = Category(shop_id=shop2.id, name="Organic Staples")
     db.session.add_all([owner2, cat2])

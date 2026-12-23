@@ -1,6 +1,6 @@
 # SmartBill – Multi-Shop Online Billing Management System
 
-SmartBill is a multi-tenant SaaS POS & GST billing platform built with **Flask**, **SQLAlchemy**, **MySQL**, **Bootstrap 5**, **Chart.js**, and **ReportLab**.
+SmartBill is a multi-tenant SaaS POS & GST billing platform built with **Flask**, **SQLAlchemy**, **PostgreSQL/Supabase**, **Bootstrap 5**, **Chart.js**, and **ReportLab**.
 
 Each registered shopkeeper receives an isolated workspace with role-based staff access (`Owner`, `Manager`, `Cashier`), inventory-linked billing, 3 downloadable PDF invoice templates, WhatsApp sharing, SMTP email delivery, and exportable GST/sales reports.
 
@@ -9,7 +9,8 @@ Each registered shopkeeper receives an isolated workspace with role-based staff 
 ## Key Features
 
 - **Multi-Tenant Security**: Strict `shop_id` isolation enforced server-side from `current_user.shop_id`. Cross-shop access returns `404`.
-- **Authentication & RBAC**: Shop owner registration, owner & employee login, password reset tokens, Werkzeug password hashing, CSRF protection, and `Owner` / `Manager` / `Cashier` permissions.
+- **Cloud Authentication & RBAC**: Mobile OTP registration, mobile/email login, optional two-step login, server-side multi-device sessions, logout from all devices, Werkzeug password hashing, CSRF protection, and `Owner` / `Manager` / `Cashier` permissions.
+- **Cloud Sync & Backup**: Server-side shop revision polling refreshes other logged-in devices, encrypted JSON backups run automatically once per day, and restore adds missing records without deleting existing data.
 - **Shop Profile & Branding**: Configure GSTIN, state code, address, invoice prefix, default PDF template, bank & UPI details, logo, and authorized signature.
 - **Inventory & Customers**: Product/Category CRUD, SKU & barcode search, stock auto-deduction on invoice finalization, customer ledger & purchase history.
 - **Advanced POS / Billing**: Inline quantity/price/item-discount/GST editing, bill-level discounts, automatic CGST+SGST (intra-state) vs IGST (inter-state), rounding, draft saving, and immutable finalized invoices with Credit Note cancellation.
@@ -35,27 +36,21 @@ pip install -r requirements.txt
 ```bash
 cp .env.example .env
 ```
-Edit `.env` and set a strong `SECRET_KEY` along with your MySQL, SMTP, and optional WhatsApp Cloud API credentials.
+Edit `.env` and set a strong `SECRET_KEY`, PostgreSQL/Supabase database URL, Twilio SMS, backup encryption, SMTP, and optional WhatsApp Cloud API credentials.
 
-> **Database Note:** SmartBill uses MySQL (`mysql+pymysql://...`) as its primary database. If MySQL is not running locally and `USE_SQLITE_FALLBACK=true` is set in `.env`, SmartBill automatically falls back to a local SQLite database at `instance/smartbill_dev.db` for rapid development/testing. Set `USE_SQLITE_FALLBACK=false` in production.
+> **Database Note:** SmartBill uses PostgreSQL/Supabase as its production database. `DATABASE_URL` may use `postgresql://`, `postgres://`, or `postgresql+psycopg://`; the app normalizes it to psycopg v3. SQLite remains available only for local development/testing.
 
-### 3. MySQL Database Setup (macOS Homebrew)
+### 3. PostgreSQL / Supabase Database Setup
+Create a Supabase project, use the pooler connection URL, and apply the generated
+schema and RLS policies:
+
 ```bash
-brew install mysql
-brew services start mysql
-mysql -u root -p
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/schema_postgresql.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/rls_postgresql.sql
 ```
-Inside the MySQL shell:
-```sql
-CREATE DATABASE smartbill_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-CREATE USER 'smartbill_user'@'localhost' IDENTIFIED BY 'smartbill_pass';
-GRANT ALL PRIVILEGES ON smartbill_db.* TO 'smartbill_user'@'localhost';
-FLUSH PRIVILEGES;
-```
-Apply the schema migration:
-```bash
-mysql -u smartbill_user -p smartbill_db < migrations/schema_mysql.sql
-```
+
+See [migrations/POSTGRESQL_SETUP.md](migrations/POSTGRESQL_SETUP.md) for role
+creation, RLS context, safe MySQL/SQLite migration, and backup/restore.
 
 ### 4. Seed Demo Data (Optional – Development Only)
 ```bash
@@ -84,12 +79,16 @@ Open `http://127.0.0.1:5050` in your browser.
 
 ## Production Deployment Checklist
 
-1. Set `FLASK_ENV=production`, `USE_SQLITE_FALLBACK=false`, `SESSION_COOKIE_SECURE=True`, and a cryptographically random `SECRET_KEY`.
-2. Point `DATABASE_URL` to your managed MySQL 8.0+ instance and run `migrations/schema_mysql.sql`.
-3. Configure SMTP credentials (`MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) for live invoice emails and password reset emails.
-4. Optionally configure Meta WhatsApp Business Cloud API (`WHATSAPP_API_ENABLED=true`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`) for automated PDF document messages.
-5. Serve behind Gunicorn + Nginx/HTTPS:
+1. Set `APP_ENV=production`, `USE_SQLITE_FALLBACK=false`, `SESSION_COOKIE_SECURE=True`, and cryptographically random `SECRET_KEY` and `OTP_PEPPER`.
+2. Point `DATABASE_URL` to your managed PostgreSQL/Supabase instance. Apply `migrations/schema_postgresql.sql` and `migrations/rls_postgresql.sql` for a new database.
+3. Configure Twilio (`SMS_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`) for production OTP SMS.
+4. Generate `BACKUP_ENCRYPTION_KEY` with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` and store it securely.
+5. Configure SMTP credentials (`MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`) for live invoice emails and password reset emails.
+6. Optionally configure Meta WhatsApp Business Cloud API (`WHATSAPP_API_ENABLED=true`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`) for automated PDF document messages.
+7. Serve behind Gunicorn + Nginx/HTTPS:
    ```bash
    pip install gunicorn
    gunicorn -w 4 -b 0.0.0.0:8000 "app:app"
    ```
+
+The included `Dockerfile` and `Procfile` are production-ready entry points. The platform must provide the environment variables above and persistent storage for `UPLOAD_FOLDER`, `GENERATED_INVOICES_FOLDER`, and `BACKUP_FOLDER`, or use object storage in a future deployment.

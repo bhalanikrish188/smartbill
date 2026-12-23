@@ -20,6 +20,8 @@ class Customer(db.Model):
     state = db.Column(db.String(80), nullable=False, default="")
     state_code = db.Column(db.String(4), nullable=False, default="")
     gstin = db.Column(db.String(20), nullable=False, default="")
+    pan = db.Column(db.String(20), nullable=False, default="")
+    financial_year = db.Column(db.String(9), nullable=False, default="2026-27", index=True)
     outstanding_balance = db.Column(db.Numeric(12, 2), nullable=False, default=0)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
@@ -36,5 +38,7 @@ class Customer(db.Model):
             "state": self.state,
             "state_code": self.state_code,
             "gstin": self.gstin,
+            "pan": self.pan,
+            "financial_year": self.financial_year,
             "outstanding_balance": float(self.outstanding_balance or 0),
         }

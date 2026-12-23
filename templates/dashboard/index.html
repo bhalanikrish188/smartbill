@@ -1,197 +1,201 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block page_title %}Shop Dashboard{% endblock %}
-{% block page_subtitle %}Live performance metrics for {{ current_user.shop.name }}{% endblock %}
+{% block page_subtitle %}Live performance for {{ current_user.shop.name }}{% endblock %}
 
 {% block content %}
-<!-- Primary Revenue KPIs -->
+<div class="sb-page-heading d-flex flex-wrap justify-content-between align-items-end gap-3">
+  <div>
+    <span class="badge badge-soft-primary mb-2">Live overview</span>
+    <h1 class="fw-bold mb-1">Good {{ 'morning' if now and now.hour < 12 else 'afternoon' }}, {{ current_user.full_name.split(' ')[0] }}</h1>
+    <p class="text-muted mb-0">Here is what is happening with your shop today.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('billing.create') }}" class="btn btn-primary"><i class="bi bi-lightning-charge-fill me-1"></i> Create invoice</a>
+    {% if current_user.is_manager_or_above %}
+    <a href="{{ url_for('reports.index') }}" class="btn btn-outline-primary"><i class="bi bi-bar-chart-line me-1"></i> View reports</a>
+    {% else %}
+    <a href="{{ url_for('ledger.dashboard') }}" class="btn btn-outline-primary"><i class="bi bi-journal-text me-1"></i> View ledger</a>
+    {% endif %}
+  </div>
+</div>
+
 <div class="row g-3 mb-4">
   <div class="col-sm-6 col-xl-3">
-    <div class="sb-kpi-card">
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <div class="small text-muted fw-medium">Today's Sales</div>
-          <div class="h4 fw-bold mb-0 mt-1">{{ stats.today_sales | inr }}</div>
-        </div>
-        <div class="sb-kpi-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-cash-coin"></i></div>
+    <div class="sb-kpi-card" style="--sb-kpi-glow: rgba(59,130,246,.24)">
+      <div class="d-flex justify-content-between gap-3">
+        <div><div class="small text-muted fw-semibold">Total Sales</div><div class="sb-kpi-value fw-bold mt-2">{{ stats.total_sales | inr }}</div><div class="small text-muted mt-2">All finalized invoices</div></div>
+        <div class="sb-kpi-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-wallet2"></i></div>
       </div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
-    <div class="sb-kpi-card">
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <div class="small text-muted fw-medium">Monthly Sales</div>
-          <div class="h4 fw-bold mb-0 mt-1">{{ stats.monthly_sales | inr }}</div>
-        </div>
-        <div class="sb-kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-graph-up-arrow"></i></div>
+    <div class="sb-kpi-card" style="--sb-kpi-glow: rgba(16,185,129,.22)">
+      <div class="d-flex justify-content-between gap-3">
+        <div><div class="small text-muted fw-semibold">Today's Revenue</div><div class="sb-kpi-value fw-bold mt-2">{{ stats.today_sales | inr }}</div><div class="small text-success mt-2"><i class="bi bi-arrow-up-right"></i> Live today</div></div>
+        <div class="sb-kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-cash-coin"></i></div>
       </div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
-    <div class="sb-kpi-card">
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <div class="small text-muted fw-medium">Total Sales (All Time)</div>
-          <div class="h4 fw-bold mb-0 mt-1">{{ stats.total_sales | inr }}</div>
-        </div>
-        <div class="sb-kpi-icon bg-info bg-opacity-10 text-info"><i class="bi bi-wallet2"></i></div>
+    <div class="sb-kpi-card" style="--sb-kpi-glow: rgba(139,92,246,.23)">
+      <div class="d-flex justify-content-between gap-3">
+        <div><div class="small text-muted fw-semibold">Total Invoices</div><div class="sb-kpi-value fw-bold mt-2">{{ stats.total_invoices }}</div><div class="small text-muted mt-2">{{ stats.monthly_sales | inr }} this month</div></div>
+        <div class="sb-kpi-icon bg-info bg-opacity-10 text-info"><i class="bi bi-receipt"></i></div>
       </div>
     </div>
   </div>
   <div class="col-sm-6 col-xl-3">
-    <div class="sb-kpi-card">
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <div class="small text-muted fw-medium">Pending Payments</div>
-          <div class="h4 fw-bold text-warning mb-0 mt-1">{{ stats.pending_payments | inr }}</div>
-        </div>
+    <div class="sb-kpi-card" style="--sb-kpi-glow: rgba(245,158,11,.22)">
+      <div class="d-flex justify-content-between gap-3">
+        <div><div class="small text-muted fw-semibold">Total Outstanding</div><div class="sb-kpi-value fw-bold mt-2 text-warning">{{ stats.pending_payments | inr }}</div><div class="small text-muted mt-2">Awaiting collection</div></div>
         <div class="sb-kpi-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-hourglass-split"></i></div>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Operational Counters -->
 <div class="row g-3 mb-4">
-  <div class="col-md-4">
-    <div class="sb-card p-3 d-flex align-items-center justify-content-between">
-      <div>
-        <div class="small text-muted">Total Invoices</div>
-        <div class="h5 fw-bold mb-0">{{ stats.total_invoices }}</div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><div class="small text-muted fw-semibold">Total Customers</div><div class="h3 fw-bold mb-0 mt-2">{{ stats.total_customers }}</div></div>
+        <div class="sb-kpi-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-people"></i></div>
       </div>
-      <a href="{{ url_for('invoices.index') }}" class="btn btn-sm btn-outline-primary">View All</a>
     </div>
   </div>
-  <div class="col-md-4">
-    <div class="sb-card p-3 d-flex align-items-center justify-content-between">
-      <div>
-        <div class="small text-muted">Total Customers</div>
-        <div class="h5 fw-bold mb-0">{{ stats.total_customers }}</div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><div class="small text-muted fw-semibold">Active Products</div><div class="h3 fw-bold mb-0 mt-2">{{ stats.total_products }}</div></div>
+        <div class="sb-kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-box-seam"></i></div>
       </div>
-      <a href="{{ url_for('customers.index') }}" class="btn btn-sm btn-outline-primary">Manage</a>
     </div>
   </div>
-  <div class="col-md-4">
-    <div class="sb-card p-3 d-flex align-items-center justify-content-between">
-      <div>
-        <div class="small text-muted">Active Products</div>
-        <div class="h5 fw-bold mb-0">{{ stats.total_products }}</div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><div class="small text-muted fw-semibold">Estimated Profit</div><div class="h3 fw-bold mb-0 mt-2 text-success">{{ stats.total_profit | inr }}</div></div>
+        <div class="sb-kpi-icon bg-success bg-opacity-10 text-success"><i class="bi bi-graph-up-arrow"></i></div>
       </div>
-      <a href="{{ url_for('products.index') }}" class="btn btn-sm btn-outline-primary">Inventory</a>
+    </div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="sb-kpi-card">
+      <div class="d-flex justify-content-between align-items-center">
+        <div><div class="small text-muted fw-semibold">Low Stock Alerts</div><div class="h3 fw-bold mb-0 mt-2 text-warning">{{ stats.low_stock_alert_count }}</div></div>
+        <div class="sb-kpi-icon bg-warning bg-opacity-10 text-warning"><i class="bi bi-exclamation-triangle"></i></div>
+      </div>
     </div>
   </div>
 </div>
 
-<!-- Charts Row -->
+<div class="row g-3 mb-4">
+  <div class="col-xl-8">
+    <div class="sb-card p-3 p-md-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div><h2 class="h6 fw-bold mb-1">Monthly Revenue</h2><p class="small text-muted mb-0">Revenue from finalized invoices over the last 12 months</p></div>
+        <span class="badge badge-soft-primary">12 months</span>
+      </div>
+      <div style="height: 300px;"><canvas id="monthlyRevenueChart"></canvas></div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="sb-card p-3 p-md-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div><h2 class="h6 fw-bold mb-1">Quick Actions</h2><p class="small text-muted mb-0">Common tasks, one click away</p></div>
+      </div>
+      <div class="row g-2">
+        <div class="col-6"><a class="sb-quick-action" href="{{ url_for('billing.create') }}"><span class="sb-quick-action-icon"><i class="bi bi-plus-lg"></i></span><span class="small fw-semibold">New Bill</span></a></div>
+        <div class="col-6"><a class="sb-quick-action" href="{{ url_for('customers.index') }}"><span class="sb-quick-action-icon"><i class="bi bi-person-plus"></i></span><span class="small fw-semibold">Customer</span></a></div>
+        <div class="col-6"><a class="sb-quick-action" href="{{ url_for('products.index') }}"><span class="sb-quick-action-icon"><i class="bi bi-box-seam"></i></span><span class="small fw-semibold">Product</span></a></div>
+        <div class="col-6"><a class="sb-quick-action" href="{{ url_for('invoices.index') }}"><span class="sb-quick-action-icon"><i class="bi bi-file-earmark-text"></i></span><span class="small fw-semibold">Invoices</span></a></div>
+      </div>
+      <div class="mt-3 pt-3 border-top">
+        <h3 class="h6 fw-bold mb-3">Notifications</h3>
+        {% if stats.low_stock_alert_count %}
+        <div class="d-flex gap-2 align-items-start mb-3"><span class="badge badge-soft-warning"><i class="bi bi-exclamation-triangle"></i></span><div><div class="small fw-semibold">{{ stats.low_stock_alert_count }} low-stock product{% if stats.low_stock_alert_count != 1 %}s{% endif %}</div><a href="{{ url_for('products.index', stock='low') }}" class="small text-decoration-none">Review inventory</a></div></div>
+        {% endif %}
+        {% if stats.pending_payments > 0 %}
+        <div class="d-flex gap-2 align-items-start"><span class="badge badge-soft-danger"><i class="bi bi-cash-stack"></i></span><div><div class="small fw-semibold">{{ stats.pending_payments | inr }} outstanding</div><a href="{{ url_for('ledger.customers') }}" class="small text-decoration-none">Review ledger</a></div></div>
+        {% endif %}
+        {% if stats.low_stock_alert_count == 0 and stats.pending_payments == 0 %}
+        <div class="text-muted small"><i class="bi bi-check-circle text-success me-1"></i> No urgent notifications.</div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="row g-3 mb-4">
   <div class="col-lg-8">
     <div class="sb-card p-3 p-md-4 h-100">
       <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2 class="h6 fw-bold mb-0">14-Day Sales Trend</h2>
-        <span class="badge badge-soft-primary">Finalized Bills</span>
+        <div><h2 class="h6 fw-bold mb-1">14-Day Sales Trend</h2><p class="small text-muted mb-0">Daily finalized sales</p></div>
+        <span class="badge badge-soft-primary">Live</span>
       </div>
-      <div style="height: 260px;">
-        <canvas id="salesTrendChart"></canvas>
-      </div>
+      <div style="height: 260px;"><canvas id="salesTrendChart"></canvas></div>
     </div>
   </div>
   <div class="col-lg-4">
     <div class="sb-card p-3 p-md-4 h-100">
-      <h2 class="h6 fw-bold mb-3">Payment Status Mix</h2>
-      <div style="height: 240px;" class="d-flex align-items-center justify-content-center">
-        <canvas id="paymentStatusChart"></canvas>
-      </div>
+      <h2 class="h6 fw-bold mb-1">Payment Status</h2>
+      <p class="small text-muted mb-3">Finalized invoice mix</p>
+      <div style="height: 235px;"><canvas id="paymentStatusChart"></canvas></div>
     </div>
   </div>
 </div>
 
-<!-- Tables Row -->
 <div class="row g-3">
-  <div class="col-lg-7">
+  <div class="col-xl-8">
     <div class="sb-card overflow-hidden">
-      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <h2 class="h6 fw-bold mb-0">Recent Invoices</h2>
-        <a href="{{ url_for('billing.create') }}" class="btn btn-sm btn-primary">
-          <i class="bi bi-plus-lg"></i> New Bill
-        </a>
+      <div class="p-3 p-md-4 border-bottom d-flex justify-content-between align-items-center">
+        <div><h2 class="h6 fw-bold mb-1">Recent Invoices</h2><p class="small text-muted mb-0">Latest billing activity</p></div>
+        <a href="{{ url_for('invoices.index') }}" class="btn btn-sm btn-outline-primary">View all</a>
       </div>
       <div class="table-responsive">
         <table class="table sb-table">
-          <thead>
-            <tr>
-              <th>Invoice #</th>
-              <th>Customer</th>
-              <th>Date</th>
-              <th class="text-end">Amount</th>
-              <th>Status</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Invoice</th><th>Customer</th><th>Date</th><th class="text-end">Amount</th><th>Status</th></tr></thead>
           <tbody>
             {% for inv in recent_invoices %}
             <tr>
-              <td><a href="{{ url_for('invoices.detail', invoice_id=inv.id) }}" class="fw-semibold text-decoration-none">{{ inv.invoice_number }}</a></td>
-              <td>{{ inv.customer.name }}</td>
+              <td><a class="fw-semibold text-decoration-none" href="{{ url_for('invoices.detail', invoice_id=inv.id) }}">{{ inv.invoice_number }}</a></td>
+              <td>{{ inv.customer.name if inv.customer else 'Walk-in customer' }}</td>
               <td class="small text-muted">{{ inv.invoice_date.strftime('%d %b %Y') }}</td>
               <td class="text-end fw-semibold">{{ inv.grand_total | inr }}</td>
-              <td>
-                {% set st = inv.display_status %}
-                <span class="badge {% if st == 'paid' %}badge-soft-success{% elif st == 'partially_paid' %}badge-soft-warning{% elif st == 'cancelled' %}badge-soft-danger{% else %}badge-soft-secondary{% endif %}">
-                  {{ st.replace('_', ' ').title() }}
-                </span>
-              </td>
+              <td><span class="badge {% if inv.display_status == 'paid' %}badge-soft-success{% elif inv.display_status == 'partially_paid' %}badge-soft-warning{% elif inv.display_status == 'cancelled' %}badge-soft-danger{% else %}badge-soft-secondary{% endif %}">{{ inv.display_status.replace('_',' ').title() }}</span></td>
             </tr>
             {% else %}
-            <tr><td colspan="5" class="text-center text-muted py-4">No invoices yet. Create your first bill!</td></tr>
+            <tr><td colspan="5"><div class="sb-empty-state"><div class="sb-empty-state-icon"><i class="bi bi-receipt"></i></div><div class="fw-semibold">No invoices yet</div><div class="small">Create your first invoice to see activity here.</div></div></td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
   </div>
-
-  <div class="col-lg-5 d-flex flex-column gap-3">
+  <div class="col-xl-4 d-flex flex-column gap-3">
     <div class="sb-card overflow-hidden">
       <div class="p-3 border-bottom"><h2 class="h6 fw-bold mb-0">Top-Selling Products</h2></div>
       <div class="table-responsive">
         <table class="table sb-table">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th class="text-end">Qty</th>
-              <th class="text-end">Revenue</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Product</th><th class="text-end">Qty</th><th class="text-end">Revenue</th></tr></thead>
           <tbody>
             {% for tp in top_products %}
-            <tr>
-              <td class="fw-medium">{{ tp.name }}</td>
-              <td class="text-end">{{ tp.qty_sold | qtyfmt }}</td>
-              <td class="text-end fw-semibold">{{ tp.revenue | inr }}</td>
-            </tr>
+            <tr><td class="fw-medium">{{ tp.name }}</td><td class="text-end">{{ tp.qty_sold | qtyfmt }}</td><td class="text-end fw-semibold">{{ tp.revenue | inr }}</td></tr>
             {% else %}
-            <tr><td colspan="3" class="text-center text-muted py-3">No product sales recorded yet.</td></tr>
+            <tr><td colspan="3"><div class="sb-empty-state py-4"><div class="fw-semibold">No sales recorded</div><div class="small">Top products will appear after invoices are finalized.</div></div></td></tr>
             {% endfor %}
           </tbody>
         </table>
       </div>
     </div>
-
     <div class="sb-card overflow-hidden">
-      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
-        <h2 class="h6 fw-bold mb-0">Low Stock Alerts</h2>
-        <a href="{{ url_for('products.index', stock='low') }}" class="small text-decoration-none">View All</a>
-      </div>
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center"><h2 class="h6 fw-bold mb-0">Low Stock Alerts</h2><a href="{{ url_for('products.index', stock='low') }}" class="small text-decoration-none">View all</a></div>
       <div class="list-group list-group-flush">
         {% for lp in low_stock_products %}
         <div class="list-group-item d-flex justify-content-between align-items-center bg-transparent">
-          <div>
-            <div class="fw-medium small">{{ lp.name }}</div>
-            <div class="text-muted" style="font-size: 0.75rem;">SKU: {{ lp.sku }}</div>
-          </div>
-          <span class="badge {% if lp.stock_qty <= 0 %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">
-            {{ lp.stock_qty | qtyfmt }} {{ lp.unit }}
-          </span>
+          <div><div class="fw-medium small">{{ lp.name }}</div><div class="text-muted" style="font-size:.72rem">SKU {{ lp.sku }}</div></div>
+          <span class="badge {% if lp.stock_qty <= 0 %}badge-soft-danger{% else %}badge-soft-warning{% endif %}">{{ lp.stock_qty | qtyfmt }} {{ lp.unit }}</span>
         </div>
         {% else %}
         <div class="p-3 text-center small text-muted">All products are sufficiently stocked.</div>
@@ -206,28 +210,59 @@
 <script>
 document.addEventListener("DOMContentLoaded", async function () {
   try {
-    const res = await fetch("{{ url_for('dashboard.chart_data') }}");
-    const data = await res.json();
+    const response = await fetch("{{ url_for('dashboard.chart_data') }}");
+    const data = await response.json();
+    const gridColor = getComputedStyle(document.documentElement).getPropertyValue("--sb-border") || "#e2e8f0";
+
+    new Chart(document.getElementById("monthlyRevenueChart"), {
+      type: "bar",
+      data: {
+        labels: data.monthly_revenue.labels,
+        datasets: [{
+          label: "Monthly Revenue",
+          data: data.monthly_revenue.values,
+          borderRadius: 8,
+          borderSkipped: false,
+          backgroundColor: "rgba(99,102,241,.72)",
+          hoverBackgroundColor: "#6366f1"
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => " ₹" + Number(context.raw).toLocaleString("en-IN") } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: "#64748b", font: { size: 10 } } },
+          y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: "#64748b", callback: value => "₹" + (value / 1000) + "k" } }
+        }
+      }
+    });
 
     new Chart(document.getElementById("salesTrendChart"), {
       type: "line",
       data: {
         labels: data.sales_trend.labels,
         datasets: [{
-          label: "Daily Sales (₹)",
+          label: "Daily Sales",
           data: data.sales_trend.values,
-          borderColor: "#4f46e5",
-          backgroundColor: "rgba(79, 70, 229, 0.12)",
-          tension: 0.35,
-          fill: true,
-          pointRadius: 3
+          borderColor: "#3b82f6",
+          backgroundColor: "rgba(59,130,246,.12)",
+          pointBackgroundColor: "#ffffff",
+          pointBorderColor: "#3b82f6",
+          pointRadius: 3,
+          pointHoverRadius: 5,
+          tension: 0.38,
+          fill: true
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        plugins: { legend: { display: false } },
-        scales: { y: { beginAtZero: true } }
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => " ₹" + Number(context.raw).toLocaleString("en-IN") } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: "#64748b", maxTicksLimit: 7 } },
+          y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: "#64748b" } }
+        }
       }
     });
 
@@ -238,17 +273,19 @@ document.addEventListener("DOMContentLoaded", async function () {
         datasets: [{
           data: [data.payment_status.paid, data.payment_status.partially_paid, data.payment_status.unpaid],
           backgroundColor: ["#10b981", "#f59e0b", "#ef4444"],
-          borderWidth: 0
+          borderWidth: 4,
+          borderColor: getComputedStyle(document.body).backgroundColor
         }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        cutout: "68%"
+        cutout: "70%",
+        plugins: { legend: { position: "bottom", labels: { usePointStyle: true, pointStyle: "circle", padding: 18, color: "#64748b" } } }
       }
     });
-  } catch (err) {
-    console.error("Chart load error:", err);
+  } catch (error) {
+    console.error("Dashboard chart error:", error);
   }
 });
 </script>

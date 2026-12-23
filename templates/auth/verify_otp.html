@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Verify OTP{% endblock %}
+{% block auth_content %}
+<main class="sb-auth-shell">
+  <div class="sb-auth-card sb-auth-card--login">
+    <section class="sb-auth-form-wrap w-100">
+      <div class="sb-auth-form">
+        <p class="sb-auth-eyebrow">Mobile verification</p>
+        <h1>Enter your 6-digit OTP</h1>
+        <p class="sb-auth-subtitle">Sent to {{ mobile[:2] }}****{{ mobile[-4:] }}.</p>
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            {% for category, msg in messages %}
+            <div class="alert alert-{{ category }} py-2 small">{{ msg }}</div>
+            {% endfor %}
+          {% endif %}
+        {% endwith %}
+        {% if purpose == 'register' %}
+          {% set form_action = url_for('auth.verify_otp') %}
+        {% elif purpose == 'reset' %}
+          {% set form_action = url_for('auth.reset_password_otp') %}
+        {% else %}
+          {% set form_action = url_for('auth.login_verify_otp') %}
+        {% endif %}
+        <form method="POST" action="{{ form_action }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <div class="mb-3">
+            <label class="form-label sb-auth-label" for="otp">OTP</label>
+            <input id="otp" class="form-control sb-register-control text-center fs-4" name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required />
+          </div>
+          {% if purpose == 'reset' %}
+          <div class="mb-3"><label class="form-label sb-auth-label">New password</label><input type="password" name="password" class="form-control sb-register-control" minlength="6" required /></div>
+          <div class="mb-3"><label class="form-label sb-auth-label">Confirm password</label><input type="password" name="confirm_password" class="form-control sb-register-control" minlength="6" required /></div>
+          {% endif %}
+          <button class="btn sb-auth-submit" type="submit">Verify OTP <i class="bi bi-arrow-right"></i></button>
+        </form>
+        {% if purpose == 'register' %}
+        <form method="POST" action="{{ url_for('auth.resend_otp') }}" class="mt-3">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button id="resendOtp" class="btn btn-link" type="submit" disabled>Resend OTP in <span id="otpCountdown">60</span>s</button>
+        </form>
+        <script>
+          let remaining = 60;
+          const timer = setInterval(() => {
+            remaining -= 1;
+            document.getElementById("otpCountdown").textContent = remaining;
+            if (remaining <= 0) {
+              clearInterval(timer);
+              document.getElementById("resendOtp").disabled = false;
+              document.getElementById("resendOtp").textContent = "Resend OTP";
+            }
+          }, 1000);
+        </script>
+        {% endif %}
+      </div>
+    </section>
+  </div>
+</main>
+{% endblock %}

@@ -73,9 +73,12 @@
           </td>
           {% if current_user.is_manager_or_above %}
           <td class="text-end">
-            <button type="button" class="btn btn-sm btn-outline-primary" onclick='openProductModal({{ p.to_dict() | tojson }})'>
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick='openProductModal({{ p.to_dict() | tojson }})' title="Edit product">
               <i class="bi bi-pencil"></i>
             </button>
+            <a href="{{ url_for('products.barcode_label', product_id=p.id) }}" class="btn btn-sm btn-outline-secondary" title="Print barcode label" target="_blank">
+              <i class="bi bi-upc-scan"></i>
+            </a>
             <form method="POST" action="{{ url_for('products.delete_product', product_id=p.id) }}" class="d-inline" onsubmit="return confirm('Delete or archive this product?');">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
               <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
@@ -132,8 +135,17 @@
             <input type="text" name="sku" id="prod_sku" class="form-control text-uppercase" required />
           </div>
           <div class="col-md-3">
+            <label class="form-label small fw-medium">HSN / SAC Code</label>
+            <input type="text" name="hsn_sac" id="prod_hsn" class="form-control text-uppercase" placeholder="e.g. 8518" />
+          </div>
+          <div class="col-md-3">
             <label class="form-label small fw-medium">Barcode</label>
-            <input type="text" name="barcode" id="prod_barcode" class="form-control" />
+            <div class="input-group">
+              <input type="text" name="barcode" id="prod_barcode" class="form-control" />
+              <button type="button" class="btn btn-outline-secondary" id="generateBarcodeBtn" title="Generate unique barcode">
+                <i class="bi bi-stars"></i>
+              </button>
+            </div>
           </div>
           <div class="col-md-4">
             <label class="form-label small fw-medium">Category</label>
@@ -226,6 +238,7 @@ function openProductModal(p = null) {
   document.getElementById("prod_id").value = p ? p.id : "";
   document.getElementById("prod_name").value = p ? p.name : "";
   document.getElementById("prod_sku").value = p ? p.sku : "";
+  document.getElementById("prod_hsn").value = p ? (p.hsn_sac || "") : "";
   document.getElementById("prod_barcode").value = p ? (p.barcode || "") : "";
   document.getElementById("prod_cat").value = p && p.category_id ? p.category_id : "";
   document.getElementById("prod_unit").value = p ? p.unit : "PCS";
@@ -236,5 +249,10 @@ function openProductModal(p = null) {
   document.getElementById("prod_desc").value = p ? (p.description || "") : "";
   new bootstrap.Modal(document.getElementById("productModal")).show();
 }
+
+document.getElementById("generateBarcodeBtn").addEventListener("click", function () {
+  const digits = Array.from({length: 12}, () => Math.floor(Math.random() * 10)).join("");
+  document.getElementById("prod_barcode").value = digits;
+});
 </script>
 {% endblock %}

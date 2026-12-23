@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal
-from flask import Blueprint, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 from sqlalchemy import or_
 from extensions import db
@@ -14,6 +14,7 @@ from services.email_service import is_smtp_configured
 from services.invoice_calc import allocate_credit_note_number, money, to_decimal
 from services.pdf_service import TEMPLATE_CHOICES, generate_invoice_pdf
 from services.tenant import current_shop_id, get_shop_record_or_404, role_required
+from routes.ledger import append_ledger
 from services.whatsapp_service import (
     build_whatsapp_message,
     build_whatsapp_share_url,
@@ -168,8 +169,14 @@ def record_payment(invoice_id: int):
         invoice.payment_status = Invoice.PAY_PARTIAL
 
     customer = invoice.customer
-    cust_bal = Decimal(str(customer.outstanding_balance or 0))
-    customer.outstanding_balance = max(Decimal("0.00"), money(cust_bal - amount))
+    append_ledger(
+        shop_id, customer, "credit", amount,
+        f"Payment received for {invoice.invoice_number}", date.today(),
+        method, (request.form.get("reference_number") or ""), invoice,
+        f"invoice-payment-{invoice.id}-{invoice.paid_amount}-{method}",
+    )
+    invoice.current_invoice_outstanding = invoice.balance_due
+    invoice.total_customer_outstanding = customer.outstanding_balance
 
     log_action(
         shop_id,
@@ -182,6 +189,67 @@ def record_payment(invoice_id: int):
     db.session.commit()
     flash(f"Payment of Rs. {amount:,.2f} recorded for {invoice.invoice_number}.", "success")
     return redirect(url_for("invoices.detail", invoice_id=invoice.id))
+
+
+@invoices_bp.route("/invoices/<int:invoice_id>/customer-name", methods=["POST"])
+@login_required
+def update_invoice_customer_name(invoice_id: int):
+    invoice = get_shop_record_or_404(Invoice, invoice_id)
+    invoice.hide_customer_name = bool(request.form.get("hide_customer_name"))
+    invoice.customer_name_override = (request.form.get("customer_name_override") or "").strip()
+    if invoice.hide_customer_name:
+        invoice.customer_name_override = ""
+
+    db.session.flush()
+    log_action(
+        current_shop_id(),
+        current_user.id,
+        "invoice_customer_name_updated",
+        "invoice",
+        invoice.id,
+        invoice.display_customer_name or "Customer name hidden",
+    )
+    db.session.commit()
+    flash("Invoice customer name updated.", "success")
+    return redirect(url_for("invoices.detail", invoice_id=invoice.id))
+
+
+@invoices_bp.route("/invoices/<int:invoice_id>/delete", methods=["POST"])
+@role_required(User.ROLE_OWNER, User.ROLE_MANAGER)
+def delete_invoice(invoice_id: int):
+    """Delete drafts only; completed financial transactions must be cancelled."""
+    shop_id = current_shop_id()
+    invoice = get_shop_record_or_404(Invoice, invoice_id)
+
+    if invoice.status != Invoice.STATUS_DRAFT:
+        flash("Completed invoices cannot be deleted. Cancel the invoice instead.", "danger")
+        return redirect(url_for("invoices.detail", invoice_id=invoice.id))
+
+    number = invoice.invoice_number
+    log_action(
+        shop_id,
+        current_user.id,
+        "invoice_deleted",
+        "invoice",
+        invoice.id,
+        f"{number} | status={invoice.status}",
+    )
+
+    if invoice.pdf_path:
+        try:
+            from pathlib import Path
+            pdf_file = Path(invoice.pdf_path)
+            if not pdf_file.is_absolute():
+                pdf_file = Path(current_app.config["GENERATED_INVOICES_FOLDER"]) / pdf_file
+            if pdf_file.exists():
+                pdf_file.unlink()
+        except Exception:
+            pass
+
+    db.session.delete(invoice)
+    db.session.commit()
+    flash(f"Invoice {number} deleted successfully.", "success")
+    return redirect(url_for("invoices.index"))
 
 
 @invoices_bp.route("/invoices/<int:invoice_id>/cancel", methods=["POST"])
@@ -214,15 +282,26 @@ def cancel_invoice(invoice_id: int):
                 if prod:
                     prod.stock_qty = Decimal(str(prod.stock_qty)) + Decimal(str(item.quantity))
 
-        # Reduce customer's outstanding balance by unpaid amount on this invoice
+        # Preserve the original debit/payment history and add a reversible credit note entry.
         unpaid = Decimal(str(invoice.balance_due or 0))
         if unpaid > Decimal("0"):
             cust = invoice.customer
-            cust.outstanding_balance = max(
-                Decimal("0.00"),
-                money(Decimal(str(cust.outstanding_balance or 0)) - unpaid),
+            append_ledger(
+                shop_id,
+                cust,
+                "credit",
+                unpaid,
+                f"Credit note reversal for {invoice.invoice_number}",
+                date.today(),
+                "credit_note",
+                "",
+                invoice,
+                f"invoice-cancel-reversal-{invoice.id}",
             )
         invoice.balance_due = Decimal("0.00")
+        invoice.current_invoice_outstanding = Decimal("0.00")
+        if invoice.customer:
+            invoice.total_customer_outstanding = invoice.customer.outstanding_balance
 
     log_action(
         shop_id,

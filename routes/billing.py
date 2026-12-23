@@ -12,6 +12,9 @@ from services.audit_service import log_action
 from services.invoice_calc import allocate_invoice_number, calculate_invoice_totals, money, to_decimal
 from services.pdf_service import TEMPLATE_CHOICES, generate_invoice_pdf
 from services.tenant import current_shop_id, get_shop_record_or_404
+from models.offers import CouponOffer, CouponUsage
+from models.ledger import CustomerLedger
+from routes.ledger import append_ledger, customer_balance
 
 billing_bp = Blueprint("billing", __name__)
 
@@ -123,6 +126,7 @@ def api_save_invoice():
                 "product_id": product.id,
                 "product_name": product.name,
                 "sku": product.sku,
+                "hsn_sac": product.hsn_sac,
                 "unit": product.unit,
                 "quantity": row.get("quantity", 1),
                 "unit_price": row.get("unit_price", product.selling_price),
@@ -138,6 +142,7 @@ def api_save_invoice():
                 "product_id": None,
                 "product_name": name,
                 "sku": row.get("sku", ""),
+                "hsn_sac": row.get("hsn_sac", ""),
                 "unit": row.get("unit", "PCS"),
                 "quantity": row.get("quantity", 1),
                 "unit_price": row.get("unit_price", 0),
@@ -155,12 +160,36 @@ def api_save_invoice():
             supply_type = "intra_state"
 
     rounding_mode = shop.settings.rounding_mode if shop.settings else "nearest"
+
+    coupon_discount = Decimal("0.00")
+    coupon_offer = None
+    coupon_code = (data.get("coupon_code") or "").strip().upper()
+    if coupon_code:
+        coupon_offer = CouponOffer.query.filter_by(shop_id=shop_id, coupon_code=coupon_code).first()
+        if not coupon_offer:
+            return jsonify({"error": "Invalid coupon code."}), 400
+        from routes.offers import calculate_offer_discount
+        try:
+            coupon_subtotal = sum((to_decimal(row.get("unit_price"), "0") * to_decimal(row.get("quantity"), "0") for row in verified_items), Decimal("0"))
+            coupon_quantity = sum((to_decimal(row.get("quantity"), "0") for row in verified_items), Decimal("0"))
+            coupon_discount = calculate_offer_discount(coupon_offer, customer.id, money(coupon_subtotal), coupon_quantity, verified_items)
+            if data.get("bill_discount_value", 0) and not coupon_offer.stackable:
+                return jsonify({"error": "This coupon cannot be combined with another bill discount."}), 400
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+
+    bill_discount_type = data.get("bill_discount_type", "flat")
+    bill_discount_value = to_decimal(data.get("bill_discount_value", 0), "0")
+    if coupon_discount:
+        bill_discount_type = "flat"
+        bill_discount_value = money(bill_discount_value + coupon_discount)
+
     try:
         calc = calculate_invoice_totals(
             raw_items=verified_items,
             supply_type=supply_type,
-            bill_discount_type=data.get("bill_discount_type", "flat"),
-            bill_discount_value=data.get("bill_discount_value", 0),
+            bill_discount_type=bill_discount_type,
+            bill_discount_value=bill_discount_value,
             rounding_mode=rounding_mode,
         )
     except ValueError as exc:
@@ -219,8 +248,12 @@ def api_save_invoice():
         )
         db.session.add(invoice)
 
+    previous_outstanding = money(Decimal(str(customer.outstanding_balance or 0)))
+
     invoice.customer_id = customer.id
     invoice.invoice_date = inv_date
+    start_year = inv_date.year if inv_date.month >= 4 else inv_date.year - 1
+    invoice.financial_year = f"{start_year}-{str(start_year + 1)[-2:]}"
     invoice.template_name = template_name
     invoice.supply_type = calc.supply_type
     invoice.bill_discount_type = calc.bill_discount_type
@@ -237,6 +270,10 @@ def api_save_invoice():
     invoice.grand_total = calc.grand_total
     invoice.payment_notes = (data.get("payment_notes") or "").strip()
     invoice.invoice_notes = (data.get("invoice_notes") or "").strip()
+    invoice.coupon_offer_id = coupon_offer.id if coupon_offer else None
+    invoice.coupon_code = coupon_offer.coupon_code if coupon_offer else ""
+    invoice.coupon_name = coupon_offer.offer_name if coupon_offer else ""
+    invoice.coupon_discount = coupon_discount
 
     if action_mode == "draft":
         invoice.status = Invoice.STATUS_DRAFT
@@ -254,6 +291,15 @@ def api_save_invoice():
         else:
             invoice.payment_status = Invoice.PAY_UNPAID
 
+    if action_mode == "draft":
+        invoice.previous_outstanding = previous_outstanding
+        invoice.current_invoice_outstanding = invoice.balance_due
+        invoice.total_customer_outstanding = money(previous_outstanding + invoice.balance_due)
+    else:
+        invoice.previous_outstanding = previous_outstanding
+        invoice.current_invoice_outstanding = invoice.balance_due
+        invoice.total_customer_outstanding = money(previous_outstanding + invoice.balance_due)
+
     db.session.flush()
 
     for item in calc.items:
@@ -264,6 +310,7 @@ def api_save_invoice():
                 product_id=item.product_id,
                 product_name_snapshot=item.product_name,
                 sku_snapshot=item.sku,
+                hsn_sac_snapshot=item.hsn_sac,
                 unit_snapshot=item.unit,
                 quantity=item.quantity,
                 unit_price=item.unit_price,
@@ -301,9 +348,38 @@ def api_save_invoice():
                 )
             )
 
-        # Update customer's outstanding balance
-        if invoice.balance_due > Decimal("0.00"):
-            customer.outstanding_balance = money(Decimal(str(customer.outstanding_balance or 0)) + invoice.balance_due)
+        # Record a single debit for the invoice and credit(s) for the initial payment.
+        append_ledger(
+            shop_id, customer, "debit", invoice.grand_total,
+            f"Invoice {invoice.invoice_number}", inv_date,
+            payment_method, (data.get("payment_reference") or ""), invoice,
+            f"invoice-debit-{invoice.id or invoice.invoice_number}",
+        )
+        if paid_input > Decimal("0.00"):
+            append_ledger(
+                shop_id, customer, "credit", paid_input,
+                f"Payment received for {invoice.invoice_number}", inv_date,
+                payment_method, (data.get("payment_reference") or ""), invoice,
+                f"invoice-payment-{invoice.id or invoice.invoice_number}",
+            )
+
+        if coupon_offer:
+            usage_key = f"coupon-{invoice.id}-{coupon_offer.id}-{customer.id}"
+            db.session.add(CouponUsage(
+                shop_id=shop_id,
+                offer_id=coupon_offer.id,
+                customer_id=customer.id,
+                invoice_id=invoice.id,
+                usage_key=usage_key,
+                coupon_code=coupon_offer.coupon_code,
+                discount_amount=coupon_discount,
+                original_amount=calc.subtotal,
+                final_amount=calc.grand_total,
+            ))
+
+        # Keep the legacy customer outstanding field in sync.
+        customer.outstanding_balance = customer_balance(shop_id, customer.id)
+        invoice.total_customer_outstanding = customer.outstanding_balance
 
         db.session.flush()
         pdf_path = generate_invoice_pdf(invoice, invoice.template_name)

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Karigar Reports{% endblock %}
+{% block page_title %}Karigar Reports{% endblock %}
+{% block page_subtitle %}Period summaries and outstanding balances{% endblock %}
+
+{% block content %}
+<div class="sb-card p-3 mb-3"><form method="GET" class="row g-2 align-items-end"><div class="col-md-4"><label class="form-label small">From</label><input type="date" name="start" class="form-control" value="{{ start.strftime('%Y-%m-%d') }}"></div><div class="col-md-4"><label class="form-label small">To</label><input type="date" name="end" class="form-control" value="{{ end.strftime('%Y-%m-%d') }}"></div><div class="col-md-4"><button class="btn btn-primary w-100" type="submit"><i class="bi bi-funnel me-1"></i>Generate Report</button></div></form></div>
+<div class="row g-3 mb-3">
+{% for key,label,color in [('opening_balance','Opening Balance','secondary'),('udhar_given','Udhar Given','warning'),('salary_paid','Salary Paid','primary'),('payment_received','Amount Received','success')] %}<div class="col-sm-6 col-xl-3"><div class="sb-kpi-card"><div class="text-muted small">{{ label }}</div><div class="fs-4 fw-bold text-{{ color }}">{{ (summary[key].debit if key!='payment_received' else summary[key].credit)|inr if summary.get(key) else '₹0.00' }}</div></div></div>{% endfor %}
+</div>
+<div class="sb-card overflow-hidden"><div class="p-3 border-bottom"><h2 class="h6 fw-bold mb-0">Outstanding by Karigar</h2></div><div class="table-responsive"><table class="table sb-table"><thead><tr><th>Karigar</th><th>Mobile</th><th>Work Type</th><th>Status</th><th class="text-end">Current Balance</th></tr></thead><tbody>{% for k in karigars %}<tr><td><a class="fw-semibold text-decoration-none" href="{{ url_for('karigar.detail', karigar_id=k.id) }}">{{ k.name }}</a></td><td>{{ k.mobile }}</td><td>{{ k.work_type or '-' }}</td><td><span class="badge badge-soft-primary">{{ k.status|title }}</span></td><td class="text-end fw-bold">{{ balances[k.id]|inr }}</td></tr>{% else %}<tr><td colspan="5" class="text-center py-5 text-muted">No data for this period.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}
